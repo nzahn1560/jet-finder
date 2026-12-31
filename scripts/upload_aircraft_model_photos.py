@@ -82,6 +82,7 @@ def main() -> None:
         raise SystemExit(
             f'R2_PUBLIC_BASE_URL must be {aircraft_model_photos.PUBLIC_BASE_URL} so finder cards use the public media host.'
         )
+    r2_storage._get_client()
 
     jobs = _jobs()
     if args.limit:
