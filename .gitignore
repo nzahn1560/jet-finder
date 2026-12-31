@@ -49,6 +49,10 @@ setup.py
 *.sqlite
 *.sqlite3
 
+# Generated aircraft-image review files and batch state. Approved URLs live in static/data.
+instance/aircraft_image_pipeline/
+instance/aircraft_image_batch/
+
 # Logs
 logs/
 *.log
