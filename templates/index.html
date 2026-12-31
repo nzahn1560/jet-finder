@@ -3758,7 +3758,7 @@
 
     .aircraft-card .listing-actions {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
         padding: 8px 0 0;
         border-top: 1px solid #404040;
@@ -6847,7 +6847,12 @@
                         
                         ${Number(aircraft.listings_for_sale) > 0 && aircraft.model_path ? `<p style="margin:0.4rem 0;"><a href="${escCard(aircraft.model_path)}" style="color:#F05545;">${Number(aircraft.listings_for_sale)} listed for sale</a></p>` : ''}
                         <div class="listing-actions">
-                            <button class="btn inquire-buy" type="button" data-aircraft="${listingTitle}" style="grid-column: 1 / -1;">
+                            <button class="btn add-to-compare-btn" type="button"
+                                    data-compare-id="${aircraft.id}"
+                                    data-compare-name="${listingTitle}">
+                                <i class="fas fa-plus"></i><span>Compare</span>
+                            </button>
+                            <button class="btn inquire-buy" type="button" data-aircraft="${listingTitle}">
                                 <i class="fas fa-paper-plane"></i><span>Ask Jetschool to help you buy this</span>
                             </button>
                         </div>

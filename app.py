@@ -81,6 +81,7 @@ app.register_blueprint(product_blueprint)
 import db as db_module
 import sections as sections_module
 import advisory
+import aircraft_model_photos
 
 def init_db():
     """Create users, user_listings, user_subscriptions, per_use_purchases tables (Postgres or SQLite)."""
@@ -11755,6 +11756,7 @@ def api_finder_aircraft():
         name = (row.get('aircraft_name') or row.get('name') or '').strip().lower()
         row['listings_for_sale'] = counts.get(name, 0)
         row['model_path'] = '/aircraft/' + advisory.slug_for(row)
+        aircraft_model_photos.attach(row)
     return jsonify(rows)
 
 
