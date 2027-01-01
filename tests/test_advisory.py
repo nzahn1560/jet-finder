@@ -189,6 +189,18 @@ class CharterPlanTests(unittest.TestCase):
         self.assertIn('airportHover', page)
         self.assertIn('#F05545', page)
         self.assertIn("'L ' + length + ' × H ' + height + ' × W ' + width + ' ft'", page)
+        self.assertIn('data-pick="departure"', page)
+        self.assertIn('data-pick="arrival"', page)
+        self.assertIn('fillAirport', page)
+        self.assertIn('Next leg', page)
+        self.assertIn('Next day', page)
+        self.assertIn('id="ground-time"', page)
+        self.assertIn('value="30"', page)
+        self.assertIn('prepareNext', page)
+        self.assertIn('chosen.departure = last.arrivalCode', page)
+        self.assertIn("dayColors = ['#F05545', '#3B82F6'", page)
+        self.assertIn('Day total', page)
+        self.assertIn('Math.max(0, rows.length - 1)', page)
 
 
 if __name__ == '__main__':
