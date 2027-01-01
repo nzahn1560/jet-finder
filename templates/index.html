@@ -4770,21 +4770,27 @@
                                 <i class="fas fa-arrow-left me-2"></i>Back to Profile Selection
                             </button>
                             <div class="text-end me-3" id="home-listing-price">
-                                <strong id="home-listing-price-amount">Monthly listing fee</strong>
+                                <strong id="home-listing-price-amount">Free listing</strong>
                             </div>
                             <a href="#" class="btn btn-success" id="createListingBtn" role="button">
                                 <i class="fas fa-check me-2"></i><span id="home-listing-submit-label">Submit listing</span>
                             </a>
                             <script>
                             fetch('/api/pricing/listing').then(function (response) { return response.json(); }).then(function (price) {
-                                if (!price || price.amount_dollars == null) return;
-                                window.LISTING_IS_FREE = false;
-                                const amount = '$' + Number(price.amount_dollars).toFixed(2) + ' per month';
                                 const label = document.getElementById('home-listing-price-amount');
                                 const submit = document.getElementById('home-listing-submit-label');
+                                if (!price || price.free) {
+                                    window.LISTING_IS_FREE = true;
+                                    if (label) label.textContent = 'Free listing';
+                                    if (submit) submit.textContent = 'Submit listing';
+                                    return;
+                                }
+                                if (price.amount_dollars == null) return;
+                                window.LISTING_IS_FREE = false;
+                                const amount = '$' + Number(price.amount_dollars).toFixed(2) + ' per month';
                                 if (label) label.textContent = amount;
                                 if (submit) submit.textContent = 'Submit listing — ' + amount;
-                            }).catch(function () {});
+                            }).catch(function () { window.LISTING_IS_FREE = true; });
                             </script>
                         </div>
                     </div>
@@ -6852,9 +6858,9 @@
                                     data-compare-name="${listingTitle}">
                                 <i class="fas fa-plus"></i><span>Compare</span>
                             </button>
-                            <button class="btn inquire-buy" type="button" data-aircraft="${listingTitle}">
-                                <i class="fas fa-paper-plane"></i><span>Ask Jetschool to help you buy this</span>
-                            </button>
+                            <a class="btn inquire-advise" href="/contact?intent=advising&amp;aircraft=${encodeURIComponent(listingTitle)}">
+                                <i class="fas fa-phone"></i><span>Schedule a Free Advising Call</span>
+                            </a>
                         </div>
                     </div> <!-- End aircraft-content -->
                     <div class="listing-scroll__bar" aria-hidden="true"><span></span></div>
@@ -8570,66 +8576,6 @@
         }
     };
 
-</script>
-<div class="modal fade" id="buy-inquiry-modal" tabindex="-1" aria-labelledby="buy-inquiry-title">
-    <div class="modal-dialog">
-        <form class="modal-content bg-dark text-white" id="buy-inquiry-form">
-            <div class="modal-header">
-                <h2 class="modal-title h5" id="buy-inquiry-title">Ask Jetschool to help you buy this</h2>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <p id="buy-inquiry-aircraft" class="mb-3"></p>
-                <input type="hidden" name="inquiry_type" value="purchase">
-                <input type="hidden" name="aircraft_name" id="buy-inquiry-name">
-                <label class="form-label">Name</label>
-                <input class="form-control bg-black text-white border-secondary mb-2" name="name" required>
-                <label class="form-label">Email</label>
-                <input class="form-control bg-black text-white border-secondary mb-2" name="email" type="email" required>
-                <label class="form-label">Phone</label>
-                <input class="form-control bg-black text-white border-secondary mb-2" name="phone" required>
-                <label class="form-label">Notes</label>
-                <textarea class="form-control bg-black text-white border-secondary mb-2" name="notes" rows="3"></textarea>
-                <input class="visually-hidden" tabindex="-1" autocomplete="off" name="company_url">
-                <label class="form-check"><input class="form-check-input" type="checkbox" name="consent" required> Jetschool may contact me about this aircraft. This is not a purchase order.</label>
-                <p id="buy-inquiry-status" class="mt-2 mb-0" role="status"></p>
-            </div>
-            <div class="modal-footer">
-                <button class="btn btn-danger" type="submit">Send inquiry</button>
-            </div>
-        </form>
-    </div>
-</div>
-<script>
-document.addEventListener('click', function (event) {
-    const button = event.target.closest('.inquire-buy');
-    if (!button) return;
-    const title = button.getAttribute('data-aircraft') || 'Aircraft';
-    document.getElementById('buy-inquiry-aircraft').textContent = title;
-    document.getElementById('buy-inquiry-name').value = title;
-    document.getElementById('buy-inquiry-status').textContent = '';
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('buy-inquiry-modal')).show();
-});
-document.getElementById('buy-inquiry-form').addEventListener('submit', function (event) {
-    event.preventDefault();
-    const form = event.target;
-    const status = document.getElementById('buy-inquiry-status');
-    const data = Object.fromEntries(new FormData(form).entries());
-    data.consent = form.consent.checked;
-    data.aircraft_name = document.getElementById('buy-inquiry-name').value;
-    const token = document.querySelector('meta[name="csrf-token"]');
-    status.textContent = 'Sending…';
-    fetch('/api/inquiries', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {'Content-Type': 'application/json', 'X-CSRF-Token': token ? token.getAttribute('content') : ''},
-        body: JSON.stringify(data),
-    }).then(function (response) {
-        return response.json().then(function (body) { return {ok: response.ok, body: body}; });
-    }).then(function (result) {
-        status.textContent = result.ok && result.body.id ? ('Inquiry ' + result.body.id + ' received.') : (result.body.error || 'Could not save that inquiry.');
-    }).catch(function () { status.textContent = 'Could not save that inquiry.'; });
-});
 </script>
 
 {% endblock %}
