@@ -83,7 +83,7 @@ def photos_for(name: str, catalog: dict | None = None) -> list[str]:
 
 def attach(row: dict, catalog: dict | None = None) -> dict:
     """Put this model's photos on a finder card. Leave the row alone when none are published."""
-    name = str(row.get('aircraft_name') or row.get('name') or '').strip()
+    name = str(row.get('aircraft_name') or row.get('name') or row.get('model') or '').strip()
     photos = photos_for(name, catalog)
     if not photos:
         return row

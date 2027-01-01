@@ -387,7 +387,7 @@
             + specBar('Cabin', cabinSize(card), null);
     }
     function photoHtml(card, withScore) {
-        const photo = card.image || '/static/images/aircraft_placeholder.jpg';
+        const photo = (card.photos && card.photos[0]) || card.image || '/static/images/aircraft_placeholder.jpg';
         let score = '';
         if (withScore) {
             const value = card.all_around_percent == null ? '—' : (card.all_around_percent + '%');

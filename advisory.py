@@ -251,6 +251,8 @@ def plan_charter(
     pricing = charter_pricing.active_config()
     domestic = start.get('country') in ('US', 'USA') and end.get('country') in ('US', 'USA')
     international = not domestic and ('US' in (start.get('country'), end.get('country')) or 'USA' in (start.get('country'), end.get('country')))
+    import aircraft_model_photos
+
     suitable = []
     unverified = []
     excluded = {'seats': 0, 'range': 0, 'runway': 0, 'stops': 0, 'missing': 0}
@@ -298,6 +300,9 @@ def plan_charter(
         hours = priced.get('billable_hours') or hours
         public = charter_pricing.public_price(priced)
         photo = next((slot.get('url') for slot in image_slots(aircraft) if slot.get('present') and slot.get('url')), '')
+        published = aircraft_model_photos.photos_for(name)
+        if published:
+            photo = published[0]
         card = {
             'id': aircraft.get('id'),
             'slug': slug_for(aircraft),
@@ -321,6 +326,7 @@ def plan_charter(
             'distance_nm': round(one_way_nm * (2 if round_trip else 1), 1),
             'hourly_operating_cost': _num(aircraft.get('hourly_variable_cost')) or None,
             'image': photo,
+            'photos': published,
             **public,
             'confirmed_suitable': confirmed,
             'runway_status': runway_status,
