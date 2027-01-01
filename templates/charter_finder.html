@@ -25,6 +25,14 @@
     .charter-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:1.25rem; }
     .charter-photo { position:relative; }
     .charter-photo img { width:100%; height:160px; object-fit:cover; border-radius:8px; background:#1c1c1c; display:block; }
+    .listing-photo-nav { position:absolute; top:50%; transform:translateY(-50%); width:32px; height:32px; border:0; border-radius:999px; background:rgba(12,12,12,0.82); color:#fff; z-index:2; opacity:0; pointer-events:none; }
+    .charter-photo:hover .listing-photo-nav,
+    .charter-photo:focus-within .listing-photo-nav { opacity:1; pointer-events:auto; }
+    .listing-photo-nav--prev { left:8px; }
+    .listing-photo-nav--next { right:8px; }
+    @media (hover: none) {
+        .charter-photo .listing-photo-nav { opacity:1; pointer-events:auto; }
+    }
     .listing-score { position:absolute; top:8px; left:8px; z-index:2; width:52px; height:52px; border-radius:50%; background:rgba(18,18,18,0.78); display:flex; align-items:center; justify-content:center; }
     .listing-score span { font-size:0.82rem; font-weight:800; line-height:1; }
     .charter-kicker { margin:0.7rem 0 0; color:#F05545; font-size:0.72rem; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; }
@@ -386,15 +394,50 @@
             + specBar('Passengers', card.passengers, null)
             + specBar('Cabin', cabinSize(card), null);
     }
+    function cardPhotoUrls(card) {
+        const urls = [];
+        const push = function (value) {
+            const url = String(value || '').trim();
+            if (!url || url.indexOf('javascript:') === 0) return;
+            if (!(url.charAt(0) === '/' || url.indexOf('https://') === 0 || url.indexOf('http://') === 0)) return;
+            if (urls.indexOf(url) === -1) urls.push(url);
+        };
+        if (Array.isArray(card.photos)) card.photos.forEach(push);
+        push(card.image);
+        if (!urls.length) urls.push('/static/images/aircraft_placeholder.jpg');
+        return urls;
+    }
     function photoHtml(card, withScore) {
-        const photo = (card.photos && card.photos[0]) || card.image || '/static/images/aircraft_placeholder.jpg';
+        const photos = cardPhotoUrls(card);
         let score = '';
         if (withScore) {
             const value = card.all_around_percent == null ? '—' : (card.all_around_percent + '%');
             const color = card.all_around_percent == null ? '#fff' : scoreColor(card.all_around_percent);
             score = '<div class="listing-score" title="Best value for this trip"><span style="color:' + color + '">' + esc(value) + '</span></div>';
         }
-        return '<div class="charter-photo"><img src="' + esc(photo) + '" alt="">' + score + '</div>';
+        const nav = photos.length > 1
+            ? '<button class="listing-photo-nav listing-photo-nav--prev" type="button" aria-label="Previous photo"><i class="fas fa-chevron-left"></i></button>'
+                + '<button class="listing-photo-nav listing-photo-nav--next" type="button" aria-label="Next photo"><i class="fas fa-chevron-right"></i></button>'
+            : '';
+        return '<div class="charter-photo" data-photos="' + esc(JSON.stringify(photos)) + '"><img src="' + esc(photos[0]) + '" alt="">' + nav + score + '</div>';
+    }
+    function bindPhotoNav(article) {
+        const box = article.querySelector('.charter-photo');
+        const photoImg = box && box.querySelector('img');
+        if (!box || !photoImg) return;
+        let photos = [];
+        try { photos = JSON.parse(box.getAttribute('data-photos') || '[]'); } catch (err) { photos = []; }
+        let photoIndex = 0;
+        const showPhoto = function (step) {
+            if (photos.length < 2) return;
+            photoIndex = (photoIndex + step + photos.length) % photos.length;
+            photoImg.src = photos[photoIndex];
+        };
+        const prevPhoto = box.querySelector('.listing-photo-nav--prev');
+        const nextPhoto = box.querySelector('.listing-photo-nav--next');
+        box.addEventListener('click', function (event) { event.stopPropagation(); });
+        if (prevPhoto) prevPhoto.addEventListener('click', function (event) { event.preventDefault(); event.stopPropagation(); showPhoto(-1); });
+        if (nextPhoto) nextPhoto.addEventListener('click', function (event) { event.preventDefault(); event.stopPropagation(); showPhoto(1); });
     }
     function paint() {
         if (!latest) return;
@@ -428,7 +471,8 @@
                 + '<p class="charter-class">' + esc(card.category_label || '') + '</p>'
                 + categoryStats(card)
                 + '<div class="listing-actions"><button class="btn" type="button"><span>Select aircraft</span></button></div>';
-            article.querySelector('button').addEventListener('click', function (event) {
+            bindPhotoNav(article);
+            article.querySelector('.listing-actions button').addEventListener('click', function (event) {
                 event.stopPropagation();
                 selectedClass = open ? '' : card.charter_class;
                 paint();
@@ -459,7 +503,8 @@
                     + '<h2>' + esc(aircraftTitle(card)) + '</h2>'
                     + statsHtml(card)
                     + '<div class="listing-actions"><button class="btn" type="button"><i class="fas fa-phone"></i><span>Schedule a Free Advising Call</span></button></div>';
-                article.querySelector('button').addEventListener('click', function (event) {
+                bindPhotoNav(article);
+                article.querySelector('.listing-actions button').addEventListener('click', function (event) {
                     event.stopPropagation();
                     openInquiry(card);
                 });
