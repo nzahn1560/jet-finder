@@ -44,31 +44,18 @@ def free_listing_expires_at() -> datetime:
 
 
 def listing_price(now: datetime | None = None) -> dict:
-    """Display payload for the listing form. Checkout still charges amount_cents."""
-    cents = listing_price_cents(now)
-    promo_open = listing_promo_open(now)
-    if promo_open:
-        label = (
-            'The listing fee is $49.99 per month. '
-            'Enter code 100OFF at checkout for a free listing through December 31, 2026. '
-            'The listing expires December 31, 2027. '
-            'Wait 1-5 business days for approval.'
-        )
-        note = 'Enter code 100OFF at checkout. The listing expires December 31, 2027.'
-    else:
-        label = 'Wait 1-5 business days for approval.'
-        note = ''
+    """Display payload for the listing form. New listings are free."""
     return {
         'currency': 'usd',
-        'amount_cents': cents,
-        'amount_dollars': cents / 100,
+        'amount_cents': 0,
+        'amount_dollars': 0,
         'regular_cents': LISTING_FEE_CENTS,
         'regular_dollars': LISTING_FEE_CENTS / 100,
         'promotional': False,
-        'free': False,
-        'promo_code': LISTING_PROMO_CODE if promo_open else None,
-        'expires_on': '2027-12-31' if promo_open else None,
-        'note': note,
+        'free': True,
+        'promo_code': None,
+        'expires_on': None,
+        'note': '',
         'interval': 'month',
-        'label': label,
+        'label': 'Basic listings are free. There is no listing fee. An administrator reviews the listing before it is public.',
     }

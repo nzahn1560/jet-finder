@@ -458,7 +458,7 @@
                 article.innerHTML = photoHtml(card, true)
                     + '<h2>' + esc(aircraftTitle(card)) + '</h2>'
                     + statsHtml(card)
-                    + '<div class="listing-actions"><button class="btn" type="button"><i class="fas fa-paper-plane"></i><span>Inquire for Charter</span></button></div>';
+                    + '<div class="listing-actions"><button class="btn" type="button"><i class="fas fa-phone"></i><span>Schedule a Free Advising Call</span></button></div>';
                 article.querySelector('button').addEventListener('click', function (event) {
                     event.stopPropagation();
                     openInquiry(card);

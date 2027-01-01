@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Inquire for Charter{% endblock %}
-{% block meta_description %}Ask Jetschool about a charter. Availability and price are estimates.{% endblock %}
+{% block title %}Free Charter Advising{% endblock %}
+{% block meta_description %}Request a free Jetschool advising call about a charter. Availability and price are estimates.{% endblock %}
 {% block canonical %}{{ public_base }}/charter/inquire{% endblock %}
 {% block extra_head %}
 {% if request.args %}<meta name="robots" content="noindex, follow">{% endif %}
@@ -9,7 +9,7 @@
 <div class="container py-5 charter-inquire">
     <article class="contact-card">
         <p class="contact-card__kicker">Jetschool</p>
-        <h1>Inquire for Charter</h1>
+        <h1>Free Charter Advising</h1>
         <p class="charter-inquire__note">Jetschool is the broker, not the operator. The operator sets the final price.</p>
         {% set aircraft = request.args.get('aircraft', '') %}
         {% set departure = request.args.get('departure', '') %}
@@ -61,7 +61,7 @@
                 <input id="charter-consent" type="checkbox" required>
                 <span>Jetschool may contact me.</span>
             </label>
-            <button type="submit" class="contact-card__submit">Send charter inquiry</button>
+            <button type="submit" class="contact-card__submit">Request advising</button>
             <p id="charter-inquiry-status" role="status"></p>
         </form>
     </article>

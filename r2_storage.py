@@ -24,6 +24,7 @@ from __future__ import annotations
 import io
 import logging
 import os
+import threading
 import uuid
 from pathlib import Path
 from typing import Any
@@ -157,6 +158,7 @@ def _save_local_dev(object_key: str, fileobj, content_type: str | None) -> str:
 # R2 client (boto3 S3-compatible)
 # -----------------------------------------------------------------------------
 _client_cache: Any = None
+_client_lock = threading.Lock()
 
 
 def _get_client():
@@ -164,22 +166,25 @@ def _get_client():
     global _client_cache
     if _client_cache is not None:
         return _client_cache
-    try:
-        import boto3  # type: ignore
-        from botocore.config import Config  # type: ignore
-    except ImportError as e:
-        raise RuntimeError(
-            "boto3 is required for R2 uploads. Add 'boto3' to requirements.txt and redeploy."
-        ) from e
-    _client_cache = boto3.client(
-        's3',
-        endpoint_url=_r2_endpoint(),
-        aws_access_key_id=_env('R2_ACCESS_KEY_ID'),
-        aws_secret_access_key=_env('R2_SECRET_ACCESS_KEY'),
-        region_name='auto',
-        config=Config(s3={'addressing_style': 'path'}, signature_version='s3v4'),
-    )
-    return _client_cache
+    with _client_lock:
+        if _client_cache is not None:
+            return _client_cache
+        try:
+            import boto3  # type: ignore
+            from botocore.config import Config  # type: ignore
+        except ImportError as e:
+            raise RuntimeError(
+                "boto3 is required for R2 uploads. Add 'boto3' to requirements.txt and redeploy."
+            ) from e
+        _client_cache = boto3.client(
+            's3',
+            endpoint_url=_r2_endpoint(),
+            aws_access_key_id=_env('R2_ACCESS_KEY_ID'),
+            aws_secret_access_key=_env('R2_SECRET_ACCESS_KEY'),
+            region_name='auto',
+            config=Config(s3={'addressing_style': 'path'}, signature_version='s3v4'),
+        )
+        return _client_cache
 
 
 def upload_fileobj(fileobj, object_key: str, content_type: str | None) -> str:
