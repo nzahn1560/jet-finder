@@ -74,16 +74,35 @@ def catalog_card(aircraft: dict) -> dict:
 
 
 def image_slots(aircraft: dict) -> list[dict]:
-    """R2 object keys for this model. A missing file is reported, not replaced."""
+    """Gallery for this model. An approved illustration uses its R2 URL."""
+    import aircraft_images
+
     slug = slug_for(aircraft)
     public = (os.environ.get('R2_PUBLIC_BASE_URL') or '').rstrip('/')
     root = os.path.join(os.path.dirname(__file__), 'static', 'aircraft', slug)
     slots = []
     for role in IMAGE_ROLES:
+        published = aircraft_images.published_shot(slug, role)
+        label = {
+            'exterior': 'Exterior',
+            'cabin': 'Passenger cabin',
+            'cockpit': 'Cockpit',
+            'cabin-extra': 'Additional cabin',
+        }[role]
+        if published:
+            slots.append({
+                'role': role,
+                'key': published.get('key') or f'aircraft/{slug}/{role}.webp',
+                'url': published.get('url') or '',
+                'present': True,
+                'illustration': True,
+                'label': label,
+            })
+            continue
         key = f'aircraft/{slug}/{role}.webp'
         local = os.path.join(root, f'{role}.webp')
         present = os.path.isfile(local)
-        url = f'{public}/{key}' if public and present is False and public else ''
+        url = ''
         if present:
             url = f'/static/aircraft/{slug}/{role}.webp'
         elif public:
@@ -93,12 +112,8 @@ def image_slots(aircraft: dict) -> list[dict]:
             'key': key,
             'url': url,
             'present': present,
-            'label': {
-                'exterior': 'Exterior',
-                'cabin': 'Passenger cabin',
-                'cockpit': 'Cockpit',
-                'cabin-extra': 'Additional cabin',
-            }[role],
+            'illustration': False,
+            'label': label,
         })
     return slots
 
