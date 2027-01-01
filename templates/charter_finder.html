@@ -73,19 +73,20 @@
     .charter-pages .page-link:hover { background:#4a5568; color:#fff; }
     .charter-pages .active .page-link { background:#F05545; }
     .charter-pages .disabled .page-link { background:#6c757d; pointer-events:none; }
+    #charter-mission [hidden], #charter-single[hidden], #charter-multi[hidden], #return-date-field[hidden], #ground-time-field[hidden], #charter-leg-actions[hidden] { display:none !important; }
     .charter-leg-actions { display:flex; flex-wrap:wrap; gap:0.6rem; align-items:center; }
-    .charter-leg-actions[hidden] { display:none; }
     .charter-leg-actions .btn { border:1px solid #F05545; background:#1a1a1a; color:#fff; }
     .charter-leg-actions .btn:hover { background:#F05545; color:#fff; }
-    .charter-day-label { font-weight:800; }
-    .charter-itinerary { background:#111; border:1px solid #333; border-radius:16px; padding:1.1rem 1.25rem; margin:0 0 1.25rem; }
-    .charter-itinerary[hidden] { display:none; }
-    .charter-itinerary h2 { margin:0 0 0.75rem; color:#fff; font-family:Georgia, "Iowan Old Style", Palatino, serif; font-size:1.35rem; font-weight:500; }
-    .charter-day { border-left:4px solid #F05545; padding:0.2rem 0 0.2rem 0.85rem; margin:0 0 0.95rem; }
-    .charter-day h3 { margin:0 0 0.35rem; font-size:1.05rem; font-weight:700; }
-    .charter-leg { margin:0.12rem 0; color:#ddd; }
-    .charter-day-total { margin:0.4rem 0 0; color:#fff; }
-    .charter-trip-total { margin:0.2rem 0 0; color:#fff; font-weight:700; }
+    .charter-legs { display:flex; flex-wrap:wrap; gap:0.75rem; margin:0.25rem 0 0.75rem; }
+    .charter-leg-col { flex:1 1 220px; min-width:220px; max-width:280px; background:#161616; border:1px solid #333; border-top:4px solid #F05545; border-radius:12px; padding:0.75rem; }
+    .charter-leg-col h3 { margin:0 0 0.55rem; font-size:0.95rem; font-weight:800; }
+    .charter-leg-col .form-label { margin-top:0.45rem; }
+    .charter-leg-col .airport-field { margin-bottom:0.15rem; }
+    .charter-leg-flight { margin:0.55rem 0 0; color:#F05545; font-weight:700; min-height:1.2rem; }
+    .charter-leg-col .btn-remove { margin-top:0.55rem; border:1px solid #555; background:#1a1a1a; color:#ddd; border-radius:6px; padding:0.2rem 0.55rem; }
+    .charter-day-totals { color:#fff; margin:0 0 0.35rem; }
+    .charter-day-totals p { margin:0.2rem 0; }
+    .charter-day-totals .charter-trip-total { font-weight:700; }
 </style>
 {% endblock %}
 {% block content %}
@@ -94,6 +95,28 @@
     <p class="mb-3" style="color:#ccc;">Jetschool is the broker, not the operator. The operator sets the final price.</p>
     <form id="charter-mission" class="charter-panel">
         <div class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label" for="trip-type">Trip</label>
+                <select class="form-select bg-dark text-white border-secondary" id="trip-type" name="trip">
+                    <option value="one_way">One-way</option>
+                    <option value="round_trip">Round-trip</option>
+                    <option value="multi_leg">Multi-leg</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="passenger-count">Passengers</label>
+                <input class="form-control bg-dark text-white border-secondary" id="passenger-count" name="passengers" type="number" min="1" value="1">
+            </div>
+            <div class="col-md-3" id="return-date-field" hidden>
+                <label class="form-label" for="return-date">Return date</label>
+                <input class="form-control bg-dark text-white border-secondary" id="return-date" name="return_date" type="date">
+            </div>
+            <div class="col-md-3" id="ground-time-field" hidden>
+                <label class="form-label" for="ground-time">Ground time (minutes)</label>
+                <input class="form-control bg-dark text-white border-secondary" id="ground-time" name="ground_time" type="number" min="0" step="5" value="30">
+            </div>
+        </div>
+        <div class="row g-3 mt-0" id="charter-single">
             <div class="col-md-6 airport-field">
                 <label class="form-label" for="departure-search">Departure airport</label>
                 <input class="form-control bg-dark text-white border-secondary" id="departure-search" name="departure" placeholder="Search for airport..." required autocomplete="off" value="{{ request.args.get('departure', '') }}">
@@ -112,37 +135,22 @@
                 <label class="form-label" for="departure-time">Departure time</label>
                 <input class="form-control bg-dark text-white border-secondary" id="departure-time" name="departure_time" type="time">
             </div>
-            <div class="col-md-2">
-                <label class="form-label" for="passenger-count">Passengers</label>
-                <input class="form-control bg-dark text-white border-secondary" id="passenger-count" name="passengers" type="number" min="1" value="1">
-            </div>
-            <div class="col-md-4">
-                <label class="form-label" for="trip-type">Trip</label>
-                <select class="form-select bg-dark text-white border-secondary" id="trip-type" name="trip">
-                    <option value="one_way">One-way</option>
-                    <option value="round_trip">Round-trip</option>
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label" for="return-date">Return date</label>
-                <input class="form-control bg-dark text-white border-secondary" id="return-date" name="return_date" type="date">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="ground-time">Ground time (minutes)</label>
-                <input class="form-control bg-dark text-white border-secondary" id="ground-time" name="ground_time" type="number" min="0" step="5" value="30">
-            </div>
+        </div>
+        <div id="charter-multi" hidden>
+            <div id="charter-legs" class="charter-legs"></div>
+            <div id="charter-day-totals" class="charter-day-totals"></div>
+        </div>
+        <div class="row g-3 mt-0">
             <div class="col-12">
                 <button class="btn btn-danger px-4" type="submit">Search aircraft</button>
             </div>
             <div class="col-12 charter-leg-actions" id="charter-leg-actions" hidden>
                 <button class="btn px-4" type="button" id="charter-next-leg">Next leg</button>
                 <button class="btn px-4" type="button" id="charter-next-day">Next day</button>
-                <span class="charter-day-label" id="charter-day-label">Day 1</span>
             </div>
         </div>
     </form>
     <p id="charter-notice" class="mb-3" style="color:#ccc;"></p>
-    <section id="charter-itinerary" class="charter-itinerary" hidden></section>
     <div id="charter-map"></div>
     <div id="charter-time" class="charter-time" hidden>
         <label for="charter-time-slider">Flight time</label>
@@ -188,21 +196,31 @@
     const timeBox = document.getElementById('charter-time');
     const timeSlider = document.getElementById('charter-time-slider');
     const chosen = {departure: '', arrival: ''};
-    const itineraryBox = document.getElementById('charter-itinerary');
+    const tripSelect = document.getElementById('trip-type');
+    const singleBox = document.getElementById('charter-single');
+    const multiBox = document.getElementById('charter-multi');
+    const legsBox = document.getElementById('charter-legs');
+    const dayTotalsBox = document.getElementById('charter-day-totals');
     const legActions = document.getElementById('charter-leg-actions');
-    const dayLabel = document.getElementById('charter-day-label');
     const groundInput = document.getElementById('ground-time');
+    const returnField = document.getElementById('return-date-field');
+    const groundField = document.getElementById('ground-time-field');
     const dayColors = ['#F05545', '#3B82F6', '#22C55E', '#D97706', '#A855F7', '#14B8A6', '#EC4899', '#EAB308'];
-    let legs = [];
-    let activeDay = 1;
+    let activeInput = null;
+    let mappedCard = null;
 
-    function bindAirport(inputId, menuId, key) {
-        const input = document.getElementById(inputId);
-        const menu = document.getElementById(menuId);
+    function tripMode() { return tripSelect.value; }
+    function airportLabel(airport) {
+        const code = airport.iata || airport.icao || '';
+        return code + ' - ' + (airport.city || airport.name || '');
+    }
+    function bindAirportInput(input, menu, key) {
         const results = menu.parentElement;
         let timer;
+        input.addEventListener('focus', function () { activeInput = input; });
         input.addEventListener('input', function () {
-            chosen[key] = '';
+            if (key) chosen[key] = '';
+            input.dataset.code = '';
             clearTimeout(timer);
             const query = input.value.trim();
             if (query.length < 2) { results.classList.add('d-none'); menu.innerHTML = ''; return; }
@@ -231,8 +249,9 @@
                                 + '<small class="text-secondary text-truncate d-block">' + esc(airport.city || '') + (airport.country ? ', ' + esc(airport.country) : '') + '</small>';
                             button.addEventListener('click', function (event) {
                                 event.preventDefault();
-                                chosen[key] = code;
-                                input.value = code + ' - ' + (airport.city || airport.name || '');
+                                if (key) chosen[key] = code;
+                                input.dataset.code = code;
+                                input.value = airportLabel(airport);
                                 results.classList.add('d-none');
                             });
                             menu.appendChild(button);
@@ -244,8 +263,8 @@
             if (!input.parentElement.contains(event.target)) results.classList.add('d-none');
         });
     }
-    bindAirport('departure-search', 'departure-menu', 'departure');
-    bindAirport('arrival-search', 'arrival-menu', 'arrival');
+    bindAirportInput(document.getElementById('departure-search'), document.getElementById('departure-menu'), 'departure');
+    bindAirportInput(document.getElementById('arrival-search'), document.getElementById('arrival-menu'), 'arrival');
 
     function money(value) { return value ? ('$' + Number(value).toLocaleString()) : 'Rate unavailable'; }
     function hours(value) {
@@ -269,107 +288,173 @@
         const minutes = Number(groundInput.value);
         return isFinite(minutes) && minutes >= 0 ? minutes : 30;
     }
-    function placeLabel(point) {
-        const code = (point && point.code) || '';
-        const place = (point && (point.city || point.name)) || '';
-        if (code && place && place !== code) return code + ' - ' + place;
-        return code || place;
+    function isoDate(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return year + '-' + month + '-' + day;
     }
-    function dayLegs(day) {
-        return legs.filter(function (leg) { return leg.day === day; });
+    function addDays(value, days) {
+        const base = value ? new Date(value + 'T12:00:00') : new Date();
+        base.setDate(base.getDate() + days);
+        return isoDate(base);
     }
-    function dayTotals(day) {
-        const rows = dayLegs(day);
-        const flight = rows.reduce(function (sum, leg) {
-            return sum + (Number(leg.card && leg.card.flight_hours) || 0);
-        }, 0);
-        const ground = Math.max(0, rows.length - 1) * (groundMinutes() / 60);
-        return {rows: rows, flight: flight, ground: ground, total: flight + ground};
+    function airportFieldHtml(label, role, value, code) {
+        return '<div class="airport-field">'
+            + '<label class="form-label">' + label + '</label>'
+            + '<input class="form-control bg-dark text-white border-secondary" data-role="' + role + '" data-code="' + esc(code || '') + '" placeholder="Search for airport..." autocomplete="off" value="' + esc(value || '') + '">'
+            + '<div class="airport-results d-none"><div class="list-group" data-menu="' + role + '"></div></div>'
+            + '</div>';
     }
-    function syncDayLabel() {
-        dayLabel.textContent = 'Day ' + activeDay;
-        dayLabel.style.color = dayColor(activeDay);
+    function readLegs() {
+        return [].map.call(legsBox.querySelectorAll('.charter-leg-col'), function (col) {
+            const departure = col.querySelector('[data-role="departure"]');
+            const arrival = col.querySelector('[data-role="arrival"]');
+            return {
+                day: Number(col.dataset.day) || 1,
+                departureCode: departure.dataset.code || '',
+                departureLabel: departure.value.trim(),
+                arrivalCode: arrival.dataset.code || '',
+                arrivalLabel: arrival.value.trim(),
+                date: col.querySelector('[data-role="date"]').value,
+                time: col.querySelector('[data-role="time"]').value
+            };
+        });
     }
-    function paintItinerary() {
-        syncDayLabel();
-        if (!legs.length) {
-            itineraryBox.hidden = true;
-            itineraryBox.innerHTML = '';
-            legActions.hidden = true;
+    function renderLegs(rows) {
+        legsBox.innerHTML = rows.map(function (leg, index) {
+            const color = dayColor(leg.day);
+            return '<article class="charter-leg-col" data-day="' + leg.day + '" style="border-top-color:' + color + '">'
+                + '<h3 style="color:' + color + '">Day ' + leg.day + '</h3>'
+                + airportFieldHtml('Departure airport', 'departure', leg.departureLabel, leg.departureCode)
+                + airportFieldHtml('Destination airport', 'arrival', leg.arrivalLabel, leg.arrivalCode)
+                + '<label class="form-label">Date</label>'
+                + '<input class="form-control bg-dark text-white border-secondary" data-role="date" type="date" value="' + esc(leg.date || '') + '">'
+                + '<label class="form-label">Time</label>'
+                + '<input class="form-control bg-dark text-white border-secondary" data-role="time" type="time" value="' + esc(leg.time || '') + '">'
+                + '<p class="charter-leg-flight" data-role="flight"></p>'
+                + (index === rows.length - 1 && rows.length > 1 ? '<button class="btn-remove" type="button" data-remove="' + index + '">Remove</button>' : '')
+                + '</article>';
+        }).join('');
+        legsBox.querySelectorAll('.charter-leg-col').forEach(function (col) {
+            ['departure', 'arrival'].forEach(function (role) {
+                bindAirportInput(col.querySelector('[data-role="' + role + '"]'), col.querySelector('[data-menu="' + role + '"]'), '');
+            });
+        });
+        if (mappedCard) showLegTimes(mappedCard);
+    }
+    function seedLegs() {
+        const departure = document.getElementById('departure-search');
+        const arrival = document.getElementById('arrival-search');
+        renderLegs([{
+            day: 1,
+            departureCode: chosen.departure || departure.dataset.code || '',
+            departureLabel: departure.value.trim(),
+            arrivalCode: chosen.arrival || arrival.dataset.code || '',
+            arrivalLabel: arrival.value.trim(),
+            date: document.getElementById('departure-date').value,
+            time: document.getElementById('departure-time').value
+        }]);
+    }
+    function syncTripMode() {
+        const multi = tripMode() === 'multi_leg';
+        singleBox.hidden = multi;
+        multiBox.hidden = !multi;
+        legActions.hidden = !multi;
+        groundField.hidden = !multi;
+        returnField.hidden = tripMode() !== 'round_trip';
+        document.getElementById('departure-search').required = !multi;
+        document.getElementById('arrival-search').required = !multi;
+        document.getElementById('departure-search').disabled = multi;
+        document.getElementById('arrival-search').disabled = multi;
+        document.getElementById('departure-date').disabled = multi;
+        document.getElementById('departure-time').disabled = multi;
+        if (multi && !legsBox.querySelector('.charter-leg-col')) seedLegs();
+        if (!multi) {
+            dayTotalsBox.innerHTML = '';
+            mappedCard = null;
+        }
+    }
+    function clearSearchView() {
+        latest = null;
+        mappedCard = null;
+        drawnId = null;
+        selectedClass = '';
+        results.innerHTML = '';
+        aircraftGrid.innerHTML = '';
+        aircraftSection.hidden = true;
+        timeBox.hidden = true;
+        notice.textContent = '';
+        routeLayer.clearLayers();
+        dayTotalsBox.innerHTML = '';
+        legsBox.querySelectorAll('[data-role="flight"]').forEach(function (el) { el.textContent = ''; });
+    }
+    function addLeg(nextDay) {
+        const rows = readLegs();
+        if (!rows.length) seedLegs();
+        const current = readLegs();
+        const previous = current[current.length - 1];
+        current.push({
+            day: nextDay ? previous.day + 1 : previous.day,
+            departureCode: previous.arrivalCode,
+            departureLabel: previous.arrivalLabel,
+            arrivalCode: '',
+            arrivalLabel: '',
+            date: nextDay ? addDays(previous.date, 1) : previous.date,
+            time: ''
+        });
+        renderLegs(current);
+        clearSearchView();
+        const cols = legsBox.querySelectorAll('.charter-leg-col');
+        const dest = cols[cols.length - 1].querySelector('[data-role="arrival"]');
+        dest.focus();
+    }
+    function showLegTimes(card) {
+        mappedCard = card || null;
+        if (tripMode() !== 'multi_leg') {
+            dayTotalsBox.innerHTML = '';
+            return;
+        }
+        const rows = readLegs();
+        const routes = (card && card.routes) || [];
+        const cols = legsBox.querySelectorAll('.charter-leg-col');
+        cols.forEach(function (col, index) {
+            const flight = col.querySelector('[data-role="flight"]');
+            const hoursValue = routes[index] && routes[index].flight_hours;
+            flight.textContent = hoursValue ? ('Flight ' + duration(hoursValue)) : '';
+        });
+        if (!routes.length || routes.length !== rows.length) {
+            cols.forEach(function (col) { col.querySelector('[data-role="flight"]').textContent = ''; });
+            dayTotalsBox.innerHTML = '';
             return;
         }
         const days = [];
-        legs.forEach(function (leg) {
+        rows.forEach(function (leg) {
             if (days.indexOf(leg.day) === -1) days.push(leg.day);
         });
         let tripFlight = 0;
         let tripGround = 0;
-        let html = '<h2>Trip</h2>';
+        let html = '';
         days.forEach(function (day) {
-            const summary = dayTotals(day);
-            tripFlight += summary.flight;
-            tripGround += summary.ground;
-            const color = dayColor(day);
-            html += '<div class="charter-day" style="border-color:' + color + '">'
-                + '<h3 style="color:' + color + '">Day ' + day + '</h3>';
-            summary.rows.forEach(function (leg) {
-                html += '<p class="charter-leg">' + esc(leg.departureCode) + ' → ' + esc(leg.arrivalCode)
-                    + ' · ' + esc(duration(leg.card && leg.card.flight_hours)) + '</p>';
-            });
-            html += '<p class="charter-day-total">Flight time ' + esc(duration(summary.flight))
-                + ' · Ground time ' + esc(duration(summary.ground))
-                + ' · Day total ' + esc(duration(summary.total)) + '</p></div>';
+            const indexes = [];
+            rows.forEach(function (leg, index) { if (leg.day === day) indexes.push(index); });
+            const flight = indexes.reduce(function (sum, index) {
+                return sum + (Number(routes[index] && routes[index].flight_hours) || 0);
+            }, 0);
+            const ground = Math.max(0, indexes.length - 1) * (groundMinutes() / 60);
+            tripFlight += flight;
+            tripGround += ground;
+            html += '<p style="color:' + dayColor(day) + '">Day ' + day
+                + ' · Flight time ' + esc(duration(flight))
+                + ' · Ground time ' + esc(duration(ground))
+                + ' · Day total ' + esc(duration(flight + ground)) + '</p>';
         });
         if (days.length > 1) {
             html += '<p class="charter-trip-total">Trip total ' + esc(duration(tripFlight + tripGround))
                 + ' · Flight time ' + esc(duration(tripFlight))
                 + ' · Ground time ' + esc(duration(tripGround)) + '</p>';
         }
-        itineraryBox.innerHTML = html;
-        itineraryBox.hidden = false;
-        legActions.hidden = false;
-    }
-    function rememberLeg(plan) {
-        const card = (plan.categories && plan.categories[0])
-            || (plan.suitable && plan.suitable[0])
-            || (plan.unverified && plan.unverified[0])
-            || {points: [], flight_hours: null};
-        const origin = plan.origin || {};
-        const dest = plan.destination || {};
-        const leg = {
-            day: activeDay,
-            open: true,
-            departureCode: origin.code || '',
-            arrivalCode: dest.code || '',
-            departureLabel: placeLabel(origin),
-            arrivalLabel: placeLabel(dest),
-            plan: plan,
-            card: card,
-            distance_nm: plan.distance_nm
-        };
-        if (legs.length && legs[legs.length - 1].open) legs[legs.length - 1] = leg;
-        else legs.push(leg);
-        paintItinerary();
-    }
-    function prepareNext(nextDay) {
-        if (!legs.length) return;
-        const last = legs[legs.length - 1];
-        last.open = false;
-        activeDay = nextDay ? last.day + 1 : last.day;
-        chosen.departure = last.arrivalCode;
-        chosen.arrival = '';
-        document.getElementById('departure-search').value = last.arrivalLabel;
-        document.getElementById('arrival-search').value = '';
-        latest = null;
-        drawnId = null;
-        selectedClass = '';
-        results.innerHTML = '';
-        aircraftSection.hidden = true;
-        timeBox.hidden = true;
-        notice.textContent = '';
-        paintItinerary();
-        drawItinerary();
-        document.getElementById('arrival-search').focus();
+        dayTotalsBox.innerHTML = html;
     }
     function esc(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
@@ -451,9 +536,18 @@
     }
     function fillAirport(key, airport) {
         const code = airport.iata || airport.icao || '';
-        const input = document.getElementById(key === 'departure' ? 'departure-search' : 'arrival-search');
-        chosen[key] = code;
-        input.value = code + ' - ' + (airport.city || airport.name || '');
+        const label = airportLabel(airport);
+        let input = null;
+        if (tripMode() === 'multi_leg') {
+            const col = (activeInput && activeInput.closest('.charter-leg-col')) || legsBox.querySelector('.charter-leg-col:last-child');
+            input = col && col.querySelector('[data-role="' + key + '"]');
+        } else {
+            input = document.getElementById(key === 'departure' ? 'departure-search' : 'arrival-search');
+            chosen[key] = code;
+        }
+        if (!input) return;
+        input.dataset.code = code;
+        input.value = label;
     }
     function airportPickHtml(airport) {
         const code = airport.iata || airport.icao || '';
@@ -531,28 +625,24 @@
         });
         return points.length;
     }
-    function drawItinerary() {
-        routeLayer.clearLayers();
-        const bounds = [];
-        let lastCard = null;
-        legs.forEach(function (leg) {
-            if (drawRoute(leg.card, dayColor(leg.day), bounds)) lastCard = leg.card;
-        });
-        if (lastCard) {
-            const destination = routeLayer.getLayers().filter(function (layer) { return layer instanceof L.Marker; }).pop();
-            if (destination && lastCard.distance_nm) {
-                destination.bindTooltip(Math.round(lastCard.distance_nm) + ' nm this route', {sticky: true, direction: 'top', className: 'range-tooltip'});
-            }
-        }
-        if (bounds.length) map.fitBounds(bounds, {padding: [24, 24]});
-    }
     function draw(card) {
         drawnId = card && card.id;
-        if (legs.length && legs[legs.length - 1].open) {
-            legs[legs.length - 1].card = card;
-            paintItinerary();
+        routeLayer.clearLayers();
+        const bounds = [];
+        const routes = (card && card.routes && card.routes.length)
+            ? card.routes
+            : [{day: 1, points: (card && card.points) || [], distance_nm: card && card.distance_nm}];
+        routes.forEach(function (route) {
+            drawRoute({points: route.points || [], distance_nm: route.distance_nm}, dayColor(route.day || 1), bounds);
+        });
+        if (card && bounds.length) {
+            const destination = routeLayer.getLayers().filter(function (layer) { return layer instanceof L.Marker; }).pop();
+            if (destination && card.distance_nm) {
+                destination.bindTooltip(Math.round(card.distance_nm) + ' nm this route', {sticky: true, direction: 'top', className: 'range-tooltip'});
+            }
+            map.fitBounds(bounds, {padding: [24, 24]});
         }
-        drawItinerary();
+        showLegTimes(card);
     }
     function allCards() {
         return (latest.suitable || []).concat(latest.unverified || []);
@@ -784,49 +874,115 @@
         return chosen[key] || document.getElementById(inputId).value.trim();
     }
     function openInquiry(card) {
-        const mission = new FormData(form);
         const params = new URLSearchParams();
         params.set('aircraft', aircraftTitle(card));
         if (card.id) params.set('aircraft_id', card.id);
-        params.set('departure', airportValue('departure', 'departure-search'));
-        params.set('arrival', airportValue('arrival', 'arrival-search'));
-        ['departure_date', 'departure_time', 'return_date', 'passengers'].forEach(function (name) {
-            const value = mission.get(name) || '';
-            if (value) params.set(name === 'departure_date' ? 'date' : (name === 'departure_time' ? 'time' : (name === 'return_date' ? 'return' : name)), value);
-        });
+        const passengers = document.getElementById('passenger-count').value || '';
+        if (passengers) params.set('passengers', passengers);
+        if (tripMode() === 'multi_leg') {
+            const rows = readLegs();
+            if (rows.length) {
+                params.set('departure', rows[0].departureCode || rows[0].departureLabel);
+                params.set('arrival', rows[rows.length - 1].arrivalCode || rows[rows.length - 1].arrivalLabel);
+                if (rows[0].date) params.set('date', rows[0].date);
+                if (rows[0].time) params.set('time', rows[0].time);
+                params.set('route', rows.map(function (row) {
+                    return (row.departureCode || row.departureLabel) + ' → ' + (row.arrivalCode || row.arrivalLabel);
+                }).join(' · '));
+            }
+        } else {
+            params.set('departure', airportValue('departure', 'departure-search'));
+            params.set('arrival', airportValue('arrival', 'arrival-search'));
+            const date = document.getElementById('departure-date').value;
+            const time = document.getElementById('departure-time').value;
+            const returning = document.getElementById('return-date').value;
+            if (date) params.set('date', date);
+            if (time) params.set('time', time);
+            if (returning) params.set('return', returning);
+            const route = (card.points || []).map(function (point) { return point.code || point.name; }).filter(Boolean).join(' → ');
+            if (route) params.set('route', route);
+        }
         if (card.estimated_total) params.set('price', card.estimated_total);
         if (card.fuel_stops != null) params.set('stops', card.fuel_stops);
-        const route = (card.points || []).map(function (point) { return point.code || point.name; }).filter(Boolean).join(' → ');
-        if (route) params.set('route', route);
         window.location = '/charter/inquire?' + params.toString();
+    }
+    function searchPayload() {
+        const passengers = document.getElementById('passenger-count').value || '1';
+        if (tripMode() === 'multi_leg') {
+            return {
+                trip: 'multi_leg',
+                passengers: passengers,
+                ground_time: groundMinutes(),
+                legs: readLegs().map(function (leg) {
+                    return {
+                        departure: leg.departureCode || leg.departureLabel,
+                        arrival: leg.arrivalCode || leg.arrivalLabel,
+                        date: leg.date,
+                        time: leg.time,
+                        day: leg.day
+                    };
+                })
+            };
+        }
+        return {
+            trip: tripMode(),
+            passengers: passengers,
+            departure: airportValue('departure', 'departure-search'),
+            arrival: airportValue('arrival', 'arrival-search'),
+            departure_date: document.getElementById('departure-date').value,
+            departure_time: document.getElementById('departure-time').value,
+            return_date: document.getElementById('return-date').value
+        };
     }
     form.addEventListener('submit', function (event) {
         event.preventDefault();
-        notice.textContent = '';
-        timeBox.hidden = true;
-        timeSlider.dataset.route = '';
-        selectedClass = '';
-        aircraftSection.hidden = true;
-        const payload = Object.fromEntries(new FormData(form).entries());
-        payload.departure = airportValue('departure', 'departure-search');
-        payload.arrival = airportValue('arrival', 'arrival-search');
+        const payload = searchPayload();
+        if (payload.trip === 'multi_leg') {
+            const missing = (payload.legs || []).findIndex(function (leg) { return !leg.departure || !leg.arrival; });
+            if (!(payload.legs || []).length || missing !== -1) {
+                notice.textContent = 'Enter a departure airport and a destination airport for each leg.';
+                return;
+            }
+        } else if (!payload.departure || !payload.arrival) {
+            notice.textContent = 'Enter a departure airport and a destination airport Jetschool can find.';
+            return;
+        }
+        notice.textContent = 'Searching…';
         fetch('/api/charter/plan', {
             method: 'POST', credentials: 'same-origin',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify(payload),
         }).then(function (response) { return response.json().then(function (body) { return {ok: response.ok, body: body}; }); })
           .then(function (result) {
-              if (!result.ok) { notice.textContent = result.body.error || 'That route could not be planned.'; results.innerHTML = ''; timeBox.hidden = true; return; }
+              if (!result.ok) { notice.textContent = result.body.error || 'That route could not be planned.'; return; }
               latest = result.body;
-              if ((latest.categories || []).length) rememberLeg(latest);
+              selectedClass = '';
+              drawnId = null;
+              timeSlider.dataset.route = '';
               paint();
-          });
+              if (results.children.length) results.scrollIntoView({block: 'nearest'});
+          })
+          .catch(function () { notice.textContent = 'That search did not finish. Try again.'; });
     });
     timeSlider.addEventListener('input', paint);
-    document.getElementById('charter-next-leg').addEventListener('click', function () { prepareNext(false); });
-    document.getElementById('charter-next-day').addEventListener('click', function () { prepareNext(true); });
-    groundInput.addEventListener('input', paintItinerary);
-    syncDayLabel();
+    tripSelect.addEventListener('change', function () {
+        syncTripMode();
+        clearSearchView();
+    });
+    document.getElementById('charter-next-leg').addEventListener('click', function () { addLeg(false); });
+    document.getElementById('charter-next-day').addEventListener('click', function () { addLeg(true); });
+    legsBox.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-remove]');
+        if (!button) return;
+        const rows = readLegs();
+        const index = Number(button.getAttribute('data-remove'));
+        if (index !== rows.length - 1 || rows.length < 2) return;
+        rows.splice(index, 1);
+        renderLegs(rows);
+        clearSearchView();
+    });
+    groundInput.addEventListener('input', function () { showLegTimes(mappedCard); });
+    syncTripMode();
 })();
 </script>
 {% endblock %}

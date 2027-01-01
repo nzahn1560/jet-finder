@@ -11953,23 +11953,49 @@ def api_charter_map_airports():
 @app.route('/api/charter/plan', methods=['POST'])
 def api_charter_plan():
     data = request.get_json(silent=True) or {}
-    origin = sections_module.resolve_place(data.get('departure') or data.get('departure_airport'))
-    destination = sections_module.resolve_place(data.get('arrival') or data.get('arrival_airport'))
-    if not origin or not destination:
-        return jsonify({'error': 'Enter a departure airport and a destination airport Jetschool can find.'}), 400
     try:
         passengers = int(data.get('passengers') or 1)
     except (TypeError, ValueError):
         passengers = 1
-    plan = advisory.plan_charter(
-        origin,
-        destination,
-        get_unified_aircraft_data(),
-        sections_module.airports(),
-        _runway_feet_table(),
-        passengers=max(1, min(passengers, 19)),
-        round_trip=(data.get('trip') == 'round_trip'),
-    )
+    passengers = max(1, min(passengers, 19))
+    if data.get('trip') == 'multi_leg':
+        raw_legs = data.get('legs') if isinstance(data.get('legs'), list) else []
+        legs = []
+        for index, leg in enumerate(raw_legs):
+            if not isinstance(leg, dict):
+                return jsonify({'error': 'Enter a departure airport and a destination airport for each leg.'}), 400
+            leg_origin = sections_module.resolve_place(leg.get('departure') or leg.get('departure_airport'))
+            leg_destination = sections_module.resolve_place(leg.get('arrival') or leg.get('arrival_airport'))
+            if not leg_origin or not leg_destination:
+                return jsonify({'error': f'Enter a departure airport and a destination airport Jetschool can find for leg {index + 1}.'}), 400
+            try:
+                day = max(1, int(leg.get('day') or 1))
+            except (TypeError, ValueError):
+                day = 1
+            legs.append((leg_origin, leg_destination, day))
+        if not legs:
+            return jsonify({'error': 'Add a departure and a destination for each leg.'}), 400
+        plan = advisory.plan_itinerary(
+            legs,
+            get_unified_aircraft_data(),
+            sections_module.airports(),
+            _runway_feet_table(),
+            passengers=passengers,
+        )
+    else:
+        origin = sections_module.resolve_place(data.get('departure') or data.get('departure_airport'))
+        destination = sections_module.resolve_place(data.get('arrival') or data.get('arrival_airport'))
+        if not origin or not destination:
+            return jsonify({'error': 'Enter a departure airport and a destination airport Jetschool can find.'}), 400
+        plan = advisory.plan_charter(
+            origin,
+            destination,
+            get_unified_aircraft_data(),
+            sections_module.airports(),
+            _runway_feet_table(),
+            passengers=passengers,
+            round_trip=(data.get('trip') == 'round_trip'),
+        )
     status = 200 if plan.get('ok') else 400
     return jsonify(plan), status
 
