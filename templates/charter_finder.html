@@ -16,12 +16,15 @@
     .airport-results .list-group-item:hover { background-color:rgba(240, 85, 69, 0.1) !important; border-left:3px solid #F05545; }
     .airport-icon { background-color:#343a40; color:#fff; border:2px solid #F05545; border-radius:4px; display:flex; align-items:center; justify-content:center; font-weight:bold; width:100%; height:100%; font-size:12px; }
     .range-tooltip { background-color:rgba(0,0,0,0.8) !important; color:#fff !important; border:1px solid #F05545 !important; border-radius:4px !important; padding:5px 10px !important; font-weight:600 !important; box-shadow:0 2px 8px rgba(0,0,0,0.5) !important; }
+    .airport-hover { background:#1a202c !important; color:#fff !important; border:1px solid #F05545 !important; border-radius:6px !important; padding:6px 8px !important; box-shadow:0 2px 8px rgba(0,0,0,0.45) !important; }
+    .airport-hover .airport-hover-id { color:#F05545; font-weight:700; }
+    .airport-hover .airport-hover-place { color:#d0d0d0; }
     .dark-popup .leaflet-popup-content-wrapper { background-color:#1a202c; color:#fff; border-radius:5px; box-shadow:0 3px 14px rgba(0,0,0,0.4); }
     .dark-popup .leaflet-popup-tip { background-color:#1a202c; }
     .leaflet-container { background-color:#1a202c; outline:0; }
     .leaflet-control-zoom a { background-color:#2d3748 !important; color:#fff !important; border-color:#4a5568 !important; }
     .leaflet-control-zoom a:hover { background-color:#4a5568 !important; }
-    #charter-map { height:500px; background:#1a1a1a; border-radius:12px; margin:1.25rem 0 1.5rem; border:1px solid #333; }
+    #charter-map { height:500px; background:#1a1a1a; border-radius:12px; margin:1.25rem 0 1.5rem; border:1px solid #333; overflow:hidden; }
     .charter-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:1.25rem; }
     .charter-photo { position:relative; }
     .charter-photo img { width:100%; height:160px; object-fit:cover; border-radius:8px; background:#1c1c1c; display:block; }
@@ -140,6 +143,11 @@
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {attribution: esriAttr, maxZoom: 16}).addTo(map);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {maxZoom: 16, pane: 'overlayPane'}).addTo(map);
     L.control.scale({imperial: false, position: 'bottomleft'}).addTo(map);
+    map.createPane('airportDots');
+    map.getPane('airportDots').style.zIndex = 450;
+    const airportLayer = L.layerGroup().addTo(map);
+    const airportRenderer = L.canvas({pane: 'airportDots', padding: 0.4});
+    let mapAirports = [];
     const routeLayer = L.layerGroup().addTo(map);
     let latest = null;
     let drawnId = null;
@@ -260,7 +268,7 @@
         const height = Number(card.cabin_height);
         const width = Number(card.cabin_width);
         const length = Number(card.cabin_length);
-        if (height && width && length) return height + ' × ' + width + ' × ' + length + ' ft';
+        if (height && width && length) return 'L ' + length + ' × H ' + height + ' × W ' + width + ' ft';
         if (card.cabin_volume) return Math.round(card.cabin_volume) + ' cu ft';
         return 'Unavailable';
     }
@@ -278,6 +286,48 @@
         if (maker && model.toLowerCase().indexOf(maker.toLowerCase()) !== 0) return maker + ' ' + model;
         return model || maker;
     }
+    function airportShown(airport, zoom) {
+        const size = String(airport.size || 'M').toUpperCase();
+        if (zoom <= 4) return size === 'L';
+        return size === 'L' || size === 'M' || zoom >= 8;
+    }
+    function airportHover(airport) {
+        const ident = [airport.iata, airport.icao].filter(Boolean).join(' · ');
+        const region = airport.state || airport.country || '';
+        const place = [airport.city, region].filter(Boolean).join(', ');
+        return '<strong>' + esc(airport.name || ident) + '</strong>'
+            + (ident ? '<br><span class="airport-hover-id">' + esc(ident) + '</span>' : '')
+            + (place ? '<br><span class="airport-hover-place">' + esc(place) + '</span>' : '');
+    }
+    function paintAirports() {
+        airportLayer.clearLayers();
+        if (!mapAirports.length) return;
+        const zoom = map.getZoom();
+        const bounds = map.getBounds().pad(0.2);
+        mapAirports.forEach(function (airport) {
+            if (!airportShown(airport, zoom)) return;
+            if (!bounds.contains([airport.lat, airport.lon])) return;
+            const large = String(airport.size || '').toUpperCase() === 'L';
+            const marker = L.circleMarker([airport.lat, airport.lon], {
+                pane: 'airportDots',
+                renderer: airportRenderer,
+                radius: large ? 4 : 3,
+                color: '#F05545',
+                fillColor: '#F05545',
+                fillOpacity: 0.92,
+                weight: 1
+            });
+            marker.bindTooltip(airportHover(airport), {direction: 'auto', sticky: true, opacity: 1, className: 'airport-hover'});
+            marker.addTo(airportLayer);
+        });
+    }
+    map.on('zoomend moveend', paintAirports);
+    fetch('/api/charter/map-airports')
+        .then(function (response) { return response.json(); })
+        .then(function (rows) {
+            mapAirports = Array.isArray(rows) ? rows : [];
+            paintAirports();
+        });
     function draw(card) {
         drawnId = card && card.id;
         routeLayer.clearLayers();
