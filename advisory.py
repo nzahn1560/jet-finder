@@ -398,6 +398,116 @@ def plan_charter(
     }
 
 
+def _card_key(card: dict):
+    return card.get('id') if card.get('id') is not None else card.get('name')
+
+
+def _combine_leg_cards(parts: list[dict], days: list[int]) -> dict:
+    """One aircraft card for every leg it can fly. Price and time are the leg totals."""
+    base = dict(parts[0])
+    routes = []
+    hours = []
+    prices = []
+    stops = 0
+    distance = 0.0
+    for part, day in zip(parts, days):
+        routes.append({
+            'day': int(day or 1),
+            'flight_hours': part.get('flight_hours'),
+            'distance_nm': part.get('distance_nm'),
+            'fuel_stops': part.get('fuel_stops') or 0,
+            'points': part.get('points') or [],
+        })
+        hours.append(part.get('flight_hours'))
+        prices.append(part.get('estimated_total'))
+        stops += int(part.get('fuel_stops') or 0)
+        distance += float(part.get('distance_nm') or 0)
+    if all(value for value in hours):
+        base['flight_hours'] = round(sum(float(value) for value in hours), 2)
+        base['billed_hours'] = base['flight_hours']
+    else:
+        base['flight_hours'] = None
+        base['billed_hours'] = None
+    if all(value is not None for value in prices):
+        base['estimated_total'] = int(sum(int(value) for value in prices))
+    else:
+        base['estimated_total'] = None
+    base['fuel_stops'] = stops
+    base['stop_label'] = _stop_label(stops) if stops <= 2 else f'{stops} Fuel Stops Required'
+    base['distance_nm'] = round(distance, 1)
+    base['confirmed_suitable'] = all(part.get('confirmed_suitable') for part in parts)
+    base['routes'] = routes
+    base['points'] = routes[0]['points']
+    return base
+
+
+def plan_itinerary(
+    legs: list[tuple],
+    aircraft_list: list[dict],
+    airports: list[dict],
+    runways: dict,
+    passengers: int = 1,
+) -> dict:
+    """Compare aircraft that can fly every leg of a multi-stop trip.
+
+    Each leg is planned with the same rules as one mission. The card keeps that
+    aircraft only when it fits every leg, and the price and flight time add up.
+    """
+    if not legs:
+        return {'ok': False, 'error': 'Add a departure and a destination for each leg.'}
+    plans = []
+    days = []
+    for origin, destination, day in legs:
+        plan = plan_charter(origin, destination, aircraft_list, airports, runways, passengers=passengers, round_trip=False)
+        if not plan.get('ok'):
+            return plan
+        plans.append(plan)
+        try:
+            days.append(max(1, int(day or 1)))
+        except (TypeError, ValueError):
+            days.append(1)
+    indexes = []
+    for plan in plans:
+        indexes.append({_card_key(card): card for card in (plan.get('suitable') or []) + (plan.get('unverified') or [])})
+    common = set(indexes[0])
+    for index in indexes[1:]:
+        common &= set(index)
+    suitable = []
+    unverified = []
+    for key in common:
+        parts = [index[key] for index in indexes]
+        card = _combine_leg_cards(parts, days)
+        if card['confirmed_suitable']:
+            suitable.append(card)
+        else:
+            unverified.append(card)
+    pax = max(1, int(passengers or 1))
+    _score_mission(suitable + unverified, pax)
+    unverified.sort(key=lambda row: (row['fuel_stops'], row['estimated_total'] or 10 ** 12, row['name']))
+    return {
+        'ok': True,
+        'passengers': pax,
+        'round_trip': False,
+        'multi_leg': True,
+        'distance_nm': round(sum(float(plan.get('distance_nm') or 0) for plan in plans), 1),
+        'origin': plans[0]['origin'],
+        'destination': plans[-1]['destination'],
+        'legs': [
+            {
+                'day': days[index],
+                'origin': plan['origin'],
+                'destination': plan['destination'],
+                'distance_nm': plan['distance_nm'],
+            }
+            for index, plan in enumerate(plans)
+        ],
+        'suitable': suitable,
+        'unverified': unverified,
+        'categories': _best_by_category(suitable + unverified),
+        'notice': plans[0].get('notice'),
+    }
+
+
 def _score_mission(cards: list[dict], passengers: int) -> None:
     """Best value for this trip: fill the seats asked for, then speed and the trip price.
 

@@ -192,15 +192,47 @@ class CharterPlanTests(unittest.TestCase):
         self.assertIn('data-pick="departure"', page)
         self.assertIn('data-pick="arrival"', page)
         self.assertIn('fillAirport', page)
+        self.assertIn('value="multi_leg"', page)
+        self.assertIn('id="charter-legs"', page)
         self.assertIn('Next leg', page)
         self.assertIn('Next day', page)
         self.assertIn('id="ground-time"', page)
         self.assertIn('value="30"', page)
-        self.assertIn('prepareNext', page)
-        self.assertIn('chosen.departure = last.arrivalCode', page)
+        self.assertIn('addDays', page)
+        self.assertIn('previous.arrivalCode', page)
         self.assertIn("dayColors = ['#F05545', '#3B82F6'", page)
         self.assertIn('Day total', page)
-        self.assertIn('Math.max(0, rows.length - 1)', page)
+        self.assertIn('Math.max(0, indexes.length - 1)', page)
+        self.assertIn("trip: 'multi_leg'", page)
+        self.assertIn('/api/charter/plan', page)
+
+    def test_multi_leg_keeps_aircraft_that_fit_every_leg(self):
+        third = _airport('CCC', 40.0, -80.0, 6000)
+        runways = dict(self.runways)
+        runways['CCC'] = 6000
+        short = _aircraft(id=31, aircraft_name='Short', range=500, speed=400)
+        long = _aircraft(id=32, aircraft_name='Long', range=2000, speed=400)
+        plan = advisory.plan_itinerary(
+            [(self.origin, self.near, 1), (self.near, third, 2)],
+            [short, long],
+            [],
+            runways,
+            passengers=1,
+        )
+        self.assertTrue(plan['ok'])
+        self.assertTrue(plan['multi_leg'])
+        names = [card['name'] for card in plan['suitable'] + plan['unverified']]
+        self.assertIn('Long', names)
+        self.assertNotIn('Short', names)
+        card = next(row for row in plan['suitable'] + plan['unverified'] if row['name'] == 'Long')
+        one = advisory.plan_charter(self.origin, self.near, [long], [], runways, passengers=1)
+        two = advisory.plan_charter(self.near, third, [long], [], runways, passengers=1)
+        first = one['suitable'][0]
+        second = two['suitable'][0]
+        self.assertEqual(card['estimated_total'], first['estimated_total'] + second['estimated_total'])
+        self.assertEqual(card['flight_hours'], round(first['flight_hours'] + second['flight_hours'], 2))
+        self.assertEqual([route['day'] for route in card['routes']], [1, 2])
+        self.assertEqual(len(plan['categories']), 1)
 
 
 if __name__ == '__main__':
