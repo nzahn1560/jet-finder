@@ -19,6 +19,9 @@
     .airport-hover { background:#1a202c !important; color:#fff !important; border:1px solid #F05545 !important; border-radius:6px !important; padding:6px 8px !important; box-shadow:0 2px 8px rgba(0,0,0,0.45) !important; }
     .airport-hover .airport-hover-id { color:#F05545; font-weight:700; }
     .airport-hover .airport-hover-place { color:#d0d0d0; }
+    .airport-pick { display:flex; gap:0.4rem; margin-top:0.55rem; }
+    .airport-pick button { border:1px solid #F05545; background:#2a2a2a; color:#fff; border-radius:6px; padding:0.28rem 0.6rem; }
+    .airport-pick button:hover { background:#F05545; }
     .dark-popup .leaflet-popup-content-wrapper { background-color:#1a202c; color:#fff; border-radius:5px; box-shadow:0 3px 14px rgba(0,0,0,0.4); }
     .dark-popup .leaflet-popup-tip { background-color:#1a202c; }
     .leaflet-container { background-color:#1a202c; outline:0; }
@@ -70,6 +73,19 @@
     .charter-pages .page-link:hover { background:#4a5568; color:#fff; }
     .charter-pages .active .page-link { background:#F05545; }
     .charter-pages .disabled .page-link { background:#6c757d; pointer-events:none; }
+    .charter-leg-actions { display:flex; flex-wrap:wrap; gap:0.6rem; align-items:center; }
+    .charter-leg-actions[hidden] { display:none; }
+    .charter-leg-actions .btn { border:1px solid #F05545; background:#1a1a1a; color:#fff; }
+    .charter-leg-actions .btn:hover { background:#F05545; color:#fff; }
+    .charter-day-label { font-weight:800; }
+    .charter-itinerary { background:#111; border:1px solid #333; border-radius:16px; padding:1.1rem 1.25rem; margin:0 0 1.25rem; }
+    .charter-itinerary[hidden] { display:none; }
+    .charter-itinerary h2 { margin:0 0 0.75rem; color:#fff; font-family:Georgia, "Iowan Old Style", Palatino, serif; font-size:1.35rem; font-weight:500; }
+    .charter-day { border-left:4px solid #F05545; padding:0.2rem 0 0.2rem 0.85rem; margin:0 0 0.95rem; }
+    .charter-day h3 { margin:0 0 0.35rem; font-size:1.05rem; font-weight:700; }
+    .charter-leg { margin:0.12rem 0; color:#ddd; }
+    .charter-day-total { margin:0.4rem 0 0; color:#fff; }
+    .charter-trip-total { margin:0.2rem 0 0; color:#fff; font-weight:700; }
 </style>
 {% endblock %}
 {% block content %}
@@ -111,12 +127,22 @@
                 <label class="form-label" for="return-date">Return date</label>
                 <input class="form-control bg-dark text-white border-secondary" id="return-date" name="return_date" type="date">
             </div>
+            <div class="col-md-3">
+                <label class="form-label" for="ground-time">Ground time (minutes)</label>
+                <input class="form-control bg-dark text-white border-secondary" id="ground-time" name="ground_time" type="number" min="0" step="5" value="30">
+            </div>
             <div class="col-12">
                 <button class="btn btn-danger px-4" type="submit">Search aircraft</button>
+            </div>
+            <div class="col-12 charter-leg-actions" id="charter-leg-actions" hidden>
+                <button class="btn px-4" type="button" id="charter-next-leg">Next leg</button>
+                <button class="btn px-4" type="button" id="charter-next-day">Next day</button>
+                <span class="charter-day-label" id="charter-day-label">Day 1</span>
             </div>
         </div>
     </form>
     <p id="charter-notice" class="mb-3" style="color:#ccc;"></p>
+    <section id="charter-itinerary" class="charter-itinerary" hidden></section>
     <div id="charter-map"></div>
     <div id="charter-time" class="charter-time" hidden>
         <label for="charter-time-slider">Flight time</label>
@@ -162,6 +188,13 @@
     const timeBox = document.getElementById('charter-time');
     const timeSlider = document.getElementById('charter-time-slider');
     const chosen = {departure: '', arrival: ''};
+    const itineraryBox = document.getElementById('charter-itinerary');
+    const legActions = document.getElementById('charter-leg-actions');
+    const dayLabel = document.getElementById('charter-day-label');
+    const groundInput = document.getElementById('ground-time');
+    const dayColors = ['#F05545', '#3B82F6', '#22C55E', '#D97706', '#A855F7', '#14B8A6', '#EC4899', '#EAB308'];
+    let legs = [];
+    let activeDay = 1;
 
     function bindAirport(inputId, menuId, key) {
         const input = document.getElementById(inputId);
@@ -220,6 +253,123 @@
         const whole = Math.floor(value);
         const minutes = Math.round((value - whole) * 60);
         return whole + 'h ' + minutes + 'm';
+    }
+    function duration(value) {
+        if (value == null || value === '' || Number.isNaN(Number(value))) return 'Unavailable';
+        let amount = Math.max(0, Number(value));
+        let whole = Math.floor(amount);
+        let minutes = Math.round((amount - whole) * 60);
+        if (minutes === 60) { whole += 1; minutes = 0; }
+        return whole + 'h ' + minutes + 'm';
+    }
+    function dayColor(day) {
+        return dayColors[(Math.max(1, Number(day) || 1) - 1) % dayColors.length];
+    }
+    function groundMinutes() {
+        const minutes = Number(groundInput.value);
+        return isFinite(minutes) && minutes >= 0 ? minutes : 30;
+    }
+    function placeLabel(point) {
+        const code = (point && point.code) || '';
+        const place = (point && (point.city || point.name)) || '';
+        if (code && place && place !== code) return code + ' - ' + place;
+        return code || place;
+    }
+    function dayLegs(day) {
+        return legs.filter(function (leg) { return leg.day === day; });
+    }
+    function dayTotals(day) {
+        const rows = dayLegs(day);
+        const flight = rows.reduce(function (sum, leg) {
+            return sum + (Number(leg.card && leg.card.flight_hours) || 0);
+        }, 0);
+        const ground = Math.max(0, rows.length - 1) * (groundMinutes() / 60);
+        return {rows: rows, flight: flight, ground: ground, total: flight + ground};
+    }
+    function syncDayLabel() {
+        dayLabel.textContent = 'Day ' + activeDay;
+        dayLabel.style.color = dayColor(activeDay);
+    }
+    function paintItinerary() {
+        syncDayLabel();
+        if (!legs.length) {
+            itineraryBox.hidden = true;
+            itineraryBox.innerHTML = '';
+            legActions.hidden = true;
+            return;
+        }
+        const days = [];
+        legs.forEach(function (leg) {
+            if (days.indexOf(leg.day) === -1) days.push(leg.day);
+        });
+        let tripFlight = 0;
+        let tripGround = 0;
+        let html = '<h2>Trip</h2>';
+        days.forEach(function (day) {
+            const summary = dayTotals(day);
+            tripFlight += summary.flight;
+            tripGround += summary.ground;
+            const color = dayColor(day);
+            html += '<div class="charter-day" style="border-color:' + color + '">'
+                + '<h3 style="color:' + color + '">Day ' + day + '</h3>';
+            summary.rows.forEach(function (leg) {
+                html += '<p class="charter-leg">' + esc(leg.departureCode) + ' → ' + esc(leg.arrivalCode)
+                    + ' · ' + esc(duration(leg.card && leg.card.flight_hours)) + '</p>';
+            });
+            html += '<p class="charter-day-total">Flight time ' + esc(duration(summary.flight))
+                + ' · Ground time ' + esc(duration(summary.ground))
+                + ' · Day total ' + esc(duration(summary.total)) + '</p></div>';
+        });
+        if (days.length > 1) {
+            html += '<p class="charter-trip-total">Trip total ' + esc(duration(tripFlight + tripGround))
+                + ' · Flight time ' + esc(duration(tripFlight))
+                + ' · Ground time ' + esc(duration(tripGround)) + '</p>';
+        }
+        itineraryBox.innerHTML = html;
+        itineraryBox.hidden = false;
+        legActions.hidden = false;
+    }
+    function rememberLeg(plan) {
+        const card = (plan.categories && plan.categories[0])
+            || (plan.suitable && plan.suitable[0])
+            || (plan.unverified && plan.unverified[0])
+            || {points: [], flight_hours: null};
+        const origin = plan.origin || {};
+        const dest = plan.destination || {};
+        const leg = {
+            day: activeDay,
+            open: true,
+            departureCode: origin.code || '',
+            arrivalCode: dest.code || '',
+            departureLabel: placeLabel(origin),
+            arrivalLabel: placeLabel(dest),
+            plan: plan,
+            card: card,
+            distance_nm: plan.distance_nm
+        };
+        if (legs.length && legs[legs.length - 1].open) legs[legs.length - 1] = leg;
+        else legs.push(leg);
+        paintItinerary();
+    }
+    function prepareNext(nextDay) {
+        if (!legs.length) return;
+        const last = legs[legs.length - 1];
+        last.open = false;
+        activeDay = nextDay ? last.day + 1 : last.day;
+        chosen.departure = last.arrivalCode;
+        chosen.arrival = '';
+        document.getElementById('departure-search').value = last.arrivalLabel;
+        document.getElementById('arrival-search').value = '';
+        latest = null;
+        drawnId = null;
+        selectedClass = '';
+        results.innerHTML = '';
+        aircraftSection.hidden = true;
+        timeBox.hidden = true;
+        notice.textContent = '';
+        paintItinerary();
+        drawItinerary();
+        document.getElementById('arrival-search').focus();
     }
     function esc(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
@@ -299,6 +449,33 @@
             + (ident ? '<br><span class="airport-hover-id">' + esc(ident) + '</span>' : '')
             + (place ? '<br><span class="airport-hover-place">' + esc(place) + '</span>' : '');
     }
+    function fillAirport(key, airport) {
+        const code = airport.iata || airport.icao || '';
+        const input = document.getElementById(key === 'departure' ? 'departure-search' : 'arrival-search');
+        chosen[key] = code;
+        input.value = code + ' - ' + (airport.city || airport.name || '');
+    }
+    function airportPickHtml(airport) {
+        const code = airport.iata || airport.icao || '';
+        return airportHover(airport)
+            + '<div class="airport-pick">'
+            + '<button type="button" data-pick="departure" data-code="' + esc(code) + '">Departure</button>'
+            + '<button type="button" data-pick="arrival" data-code="' + esc(code) + '">Destination</button>'
+            + '</div>';
+    }
+    document.getElementById('charter-map').addEventListener('click', function (event) {
+        const button = event.target.closest('[data-pick]');
+        if (!button) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const code = button.getAttribute('data-code') || '';
+        const airport = mapAirports.find(function (row) {
+            return row.iata === code || row.icao === code;
+        });
+        if (!airport) return;
+        fillAirport(button.getAttribute('data-pick'), airport);
+        map.closePopup();
+    }, true);
     function paintAirports() {
         airportLayer.clearLayers();
         if (!mapAirports.length) return;
@@ -318,6 +495,8 @@
                 weight: 1
             });
             marker.bindTooltip(airportHover(airport), {direction: 'auto', sticky: true, opacity: 1, className: 'airport-hover'});
+            marker.bindPopup(airportPickHtml(airport), {className: 'dark-popup'});
+            marker.on('click', function () { marker.closeTooltip(); });
             marker.addTo(airportLayer);
         });
     }
@@ -328,23 +507,20 @@
             mapAirports = Array.isArray(rows) ? rows : [];
             paintAirports();
         });
-    function draw(card) {
-        drawnId = card && card.id;
-        routeLayer.clearLayers();
-        const points = card.points || [];
-        const bounds = [];
+    function drawRoute(card, color, bounds) {
+        const points = (card && card.points) || [];
         points.forEach(function (point, index) {
             if (index < points.length - 1) {
                 const next = points[index + 1];
                 const path = greatCircle([point.lat, point.lon], [next.lat, next.lon], 48);
-                L.polyline(path, {color: '#F05545', weight: 3, opacity: 0.8}).addTo(routeLayer);
+                L.polyline(path, {color: color, weight: 3, opacity: 0.85}).addTo(routeLayer);
                 path.forEach(function (pair) { bounds.push(pair); });
             }
             const code = point.code || '';
             const marker = L.marker([point.lat, point.lon], {
                 icon: L.divIcon({
                     className: 'airport-marker',
-                    html: '<div class="airport-icon">' + esc(code) + '</div>',
+                    html: '<div class="airport-icon" style="border-color:' + color + '">' + esc(code) + '</div>',
                     iconSize: [40, 40],
                     iconAnchor: [20, 20]
                 })
@@ -353,13 +529,30 @@
             marker.bindPopup('<strong>' + esc(code) + '</strong><br>' + kind + esc(point.name || code), {className: 'dark-popup'});
             bounds.push([point.lat, point.lon]);
         });
-        if (points.length) {
+        return points.length;
+    }
+    function drawItinerary() {
+        routeLayer.clearLayers();
+        const bounds = [];
+        let lastCard = null;
+        legs.forEach(function (leg) {
+            if (drawRoute(leg.card, dayColor(leg.day), bounds)) lastCard = leg.card;
+        });
+        if (lastCard) {
             const destination = routeLayer.getLayers().filter(function (layer) { return layer instanceof L.Marker; }).pop();
-            if (destination && card.distance_nm) {
-                destination.bindTooltip(Math.round(card.distance_nm) + ' nm this route', {sticky: true, direction: 'top', className: 'range-tooltip'});
+            if (destination && lastCard.distance_nm) {
+                destination.bindTooltip(Math.round(lastCard.distance_nm) + ' nm this route', {sticky: true, direction: 'top', className: 'range-tooltip'});
             }
-            if (bounds.length) map.fitBounds(bounds, {padding: [24, 24]});
         }
+        if (bounds.length) map.fitBounds(bounds, {padding: [24, 24]});
+    }
+    function draw(card) {
+        drawnId = card && card.id;
+        if (legs.length && legs[legs.length - 1].open) {
+            legs[legs.length - 1].card = card;
+            paintItinerary();
+        }
+        drawItinerary();
     }
     function allCards() {
         return (latest.suitable || []).concat(latest.unverified || []);
@@ -625,10 +818,15 @@
           .then(function (result) {
               if (!result.ok) { notice.textContent = result.body.error || 'That route could not be planned.'; results.innerHTML = ''; timeBox.hidden = true; return; }
               latest = result.body;
+              if ((latest.categories || []).length) rememberLeg(latest);
               paint();
           });
     });
     timeSlider.addEventListener('input', paint);
+    document.getElementById('charter-next-leg').addEventListener('click', function () { prepareNext(false); });
+    document.getElementById('charter-next-day').addEventListener('click', function () { prepareNext(true); });
+    groundInput.addEventListener('input', paintItinerary);
+    syncDayLabel();
 })();
 </script>
 {% endblock %}
