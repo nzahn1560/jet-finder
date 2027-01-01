@@ -38,6 +38,21 @@ class AircraftModelPhotoTests(unittest.TestCase):
         aircraft_model_photos.attach(other, catalog)
         self.assertEqual(other['photos'], ['https://media.jetschoolusa.com/aircraft/models/41/1.jpg'])
 
+    def test_charter_card_name_gets_the_same_exterior_photo(self):
+        catalog = {
+            'HONDAJET': {
+                'aircraft_id': 132,
+                'photos': [
+                    'https://media.jetschoolusa.com/aircraft/models/132/1.jpg',
+                    'https://media.jetschoolusa.com/aircraft/models/132/2.jpg',
+                ],
+            },
+        }
+        row = {'name': 'HONDAJET', 'image': ''}
+        aircraft_model_photos.attach(row, catalog)
+        self.assertEqual(row['image'], 'https://media.jetschoolusa.com/aircraft/models/132/1.jpg')
+        self.assertEqual(row['photos'][0], row['image'])
+
     def test_unknown_aircraft_keeps_its_existing_image(self):
         row = {'aircraft_name': 'NOT IN CATALOG', 'image': aircraft_model_photos.PLACEHOLDER}
         aircraft_model_photos.attach(row, {})

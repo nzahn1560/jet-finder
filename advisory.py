@@ -74,16 +74,35 @@ def catalog_card(aircraft: dict) -> dict:
 
 
 def image_slots(aircraft: dict) -> list[dict]:
-    """R2 object keys for this model. A missing file is reported, not replaced."""
+    """Gallery for this model. An approved illustration uses its R2 URL."""
+    import aircraft_images
+
     slug = slug_for(aircraft)
     public = (os.environ.get('R2_PUBLIC_BASE_URL') or '').rstrip('/')
     root = os.path.join(os.path.dirname(__file__), 'static', 'aircraft', slug)
     slots = []
     for role in IMAGE_ROLES:
+        published = aircraft_images.published_shot(slug, role)
+        label = {
+            'exterior': 'Exterior',
+            'cabin': 'Passenger cabin',
+            'cockpit': 'Cockpit',
+            'cabin-extra': 'Additional cabin',
+        }[role]
+        if published:
+            slots.append({
+                'role': role,
+                'key': published.get('key') or f'aircraft/{slug}/{role}.webp',
+                'url': published.get('url') or '',
+                'present': True,
+                'illustration': True,
+                'label': label,
+            })
+            continue
         key = f'aircraft/{slug}/{role}.webp'
         local = os.path.join(root, f'{role}.webp')
         present = os.path.isfile(local)
-        url = f'{public}/{key}' if public and present is False and public else ''
+        url = ''
         if present:
             url = f'/static/aircraft/{slug}/{role}.webp'
         elif public:
@@ -93,12 +112,8 @@ def image_slots(aircraft: dict) -> list[dict]:
             'key': key,
             'url': url,
             'present': present,
-            'label': {
-                'exterior': 'Exterior',
-                'cabin': 'Passenger cabin',
-                'cockpit': 'Cockpit',
-                'cabin-extra': 'Additional cabin',
-            }[role],
+            'illustration': False,
+            'label': label,
         })
     return slots
 
@@ -251,6 +266,8 @@ def plan_charter(
     pricing = charter_pricing.active_config()
     domestic = start.get('country') in ('US', 'USA') and end.get('country') in ('US', 'USA')
     international = not domestic and ('US' in (start.get('country'), end.get('country')) or 'USA' in (start.get('country'), end.get('country')))
+    import aircraft_model_photos
+
     suitable = []
     unverified = []
     excluded = {'seats': 0, 'range': 0, 'runway': 0, 'stops': 0, 'missing': 0}
@@ -298,6 +315,9 @@ def plan_charter(
         hours = priced.get('billable_hours') or hours
         public = charter_pricing.public_price(priced)
         photo = next((slot.get('url') for slot in image_slots(aircraft) if slot.get('present') and slot.get('url')), '')
+        published = aircraft_model_photos.photos_for(name)
+        if published:
+            photo = published[0]
         card = {
             'id': aircraft.get('id'),
             'slug': slug_for(aircraft),
@@ -321,6 +341,7 @@ def plan_charter(
             'distance_nm': round(one_way_nm * (2 if round_trip else 1), 1),
             'hourly_operating_cost': _num(aircraft.get('hourly_variable_cost')) or None,
             'image': photo,
+            'photos': published,
             **public,
             'confirmed_suitable': confirmed,
             'runway_status': runway_status,

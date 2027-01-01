@@ -3523,6 +3523,31 @@ def api_admin_contacts():
         return jsonify({'error': 'server_error'}), 500
 
 
+@app.route('/api/admin/alerts/<kind>/<int:alert_id>', methods=['DELETE'])
+@require_admin
+def api_admin_alert_delete(kind, alert_id):
+    """Remove one contact message or inquiry from the admin Alerts tab."""
+    if not _billing_request_ok():
+        return jsonify({'error': 'forbidden', 'message': 'Reload the page and try again.'}), 403
+    if kind == 'contact':
+        removed = db_module.delete_contact_message(alert_id)
+    else:
+        removed = db_module.delete_advisory_inquiry(alert_id)
+    if not removed:
+        return jsonify({'error': 'not_found'}), 404
+    return jsonify({'ok': True})
+
+
+@app.route('/api/admin/alerts', methods=['DELETE'])
+@require_admin
+def api_admin_alerts_clear():
+    """Remove every contact message and inquiry from the admin Alerts tab."""
+    if not _billing_request_ok():
+        return jsonify({'error': 'forbidden', 'message': 'Reload the page and try again.'}), 403
+    db_module.delete_all_admin_alerts()
+    return jsonify({'ok': True})
+
+
 _SITEMAP_PAGES = ('/', '/aircraft', '/charter', '/about', '/privacy', '/terms', '/refunds', '/contact', '/aircraft-for-sale')
 _ROBOTS_PRIVATE = (
     '/admin', '/api/', '/dashboard', '/profile', '/my-listings', '/create-listing',
@@ -10505,6 +10530,111 @@ def api_listings_delete(listing_id: int):
             'portal_url': STRIPE_CUSTOMER_PORTAL_URL,
         }), 409
     return jsonify(_take_listing_off_site(row, 'deleted')), 200
+
+
+def _delete_listing_media_files(listing_id):
+    """Remove stored photos and videos for a listing. Missing files do not stop the delete."""
+    media = db_module.list_media_for_listings([int(listing_id)], include_unpublished=True).get(int(listing_id), [])
+    for item in media:
+        key = item.get('r2_object_key')
+        if not key:
+            continue
+        try:
+            _r2.delete_object(key)
+        except Exception:
+            logger.exception('R2 delete failed for listing %s', listing_id)
+
+
+def _purge_trashed_listing(row):
+    """Permanently delete one trash listing after billing is already stopped."""
+    listing_id = row.get('id')
+    required = _portal_cancel_required(row)
+    if required:
+        return {
+            'ok': False,
+            'error': 'cancel_in_portal',
+            'message': required,
+            'portal_url': STRIPE_CUSTOMER_PORTAL_URL,
+        }, 409
+    _delete_listing_media_files(listing_id)
+    if not db_module.purge_trashed_listing(listing_id):
+        return {'error': 'not_found', 'message': 'That listing is not in the trash.'}, 404
+    return {'ok': True, 'message': 'The listing was deleted from the trash.'}, 200
+
+
+@app.route('/api/listings/trash', methods=['DELETE'])
+@require_auth
+def api_listings_empty_trash():
+    """Permanently delete every trash listing owned by this account."""
+    user = request.current_user  # type: ignore[attr-defined]
+    if not _billing_request_ok():
+        return jsonify({'error': 'forbidden', 'message': 'The billing form expired. Reload the page and try again.'}), 403
+    deleted = []
+    skipped = []
+    for listing_id in db_module.list_trashed_listing_ids(user['id']):
+        row = db_module.get_listing_with_owner(listing_id)
+        if not row:
+            continue
+        payload, status = _purge_trashed_listing(row)
+        if status == 200:
+            deleted.append(listing_id)
+        else:
+            skipped.append({'id': listing_id, 'message': payload.get('message')})
+    if skipped and not deleted:
+        first = skipped[0]
+        return jsonify({
+            'error': 'cancel_in_portal',
+            'message': first.get('message') or 'Cancel billing before deleting trash.',
+            'portal_url': STRIPE_CUSTOMER_PORTAL_URL,
+            'skipped': skipped,
+        }), 409
+    return jsonify({'ok': True, 'deleted': deleted, 'skipped': skipped}), 200
+
+
+@app.route('/api/listings/<int:listing_id>/trash', methods=['DELETE'])
+@require_auth
+def api_listings_purge_trash(listing_id: int):
+    """Permanently delete one trash listing. Owners can remove their own. Admins can remove any."""
+    user = request.current_user  # type: ignore[attr-defined]
+    row = db_module.get_listing_with_owner(listing_id)
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    if row.get('user_id') != user['id'] and not user.get('is_admin'):
+        return jsonify({'error': 'forbidden'}), 403
+    if row.get('status') not in db_module.TRASH_LISTING_STATUSES:
+        return jsonify({'error': 'not_in_trash', 'message': 'Move the listing to Trash first.'}), 409
+    if not _billing_request_ok():
+        return jsonify({'error': 'forbidden', 'message': 'The billing form expired. Reload the page and try again.'}), 403
+    payload, status = _purge_trashed_listing(row)
+    return jsonify(payload), status
+
+
+@app.route('/api/admin/listings/trash', methods=['DELETE'])
+@require_admin
+def api_admin_empty_trash():
+    """Permanently delete every listing currently in the admin trash."""
+    if not _billing_request_ok():
+        return jsonify({'error': 'forbidden', 'message': 'Reload the page and try again.'}), 403
+    deleted = []
+    skipped = []
+    for listing_id in db_module.list_trashed_listing_ids():
+        row = db_module.get_listing_with_owner(listing_id)
+        if not row:
+            continue
+        payload, status = _purge_trashed_listing(row)
+        if status == 200:
+            deleted.append(listing_id)
+        else:
+            skipped.append({'id': listing_id, 'message': payload.get('message')})
+    if skipped and not deleted:
+        first = skipped[0]
+        return jsonify({
+            'error': 'cancel_in_portal',
+            'message': first.get('message') or 'Cancel billing before deleting trash.',
+            'portal_url': STRIPE_CUSTOMER_PORTAL_URL,
+            'skipped': skipped,
+        }), 409
+    return jsonify({'ok': True, 'deleted': deleted, 'skipped': skipped}), 200
 
 
 @app.route('/api/listings/<int:listing_id>/sold', methods=['POST'])

@@ -3111,6 +3111,49 @@ def delete_user_listing_soft(listing_id):
         return n > 0
 
 
+TRASH_LISTING_STATUSES = ('deleted', 'sold', 'archived')
+
+
+def list_trashed_listing_ids(user_id=None):
+    """Listing ids already in trash. Pass a user id to limit the list to that owner."""
+    with get_session() as s:
+        query = s.query(UserListing.id).filter(UserListing.status.in_(TRASH_LISTING_STATUSES))
+        if user_id is not None:
+            query = query.filter(UserListing.user_id == int(user_id))
+        return [int(row.id) for row in query.all()]
+
+
+def purge_trashed_listing(listing_id):
+    """Permanently remove a listing that is already in trash. Billing rows stay, unlinked."""
+    listing_id = int(listing_id)
+    with get_session() as s:
+        row = s.query(UserListing).filter(UserListing.id == listing_id).first()
+        if row is None or row.status not in TRASH_LISTING_STATUSES:
+            return False
+        s.query(BrokerMessage).filter(BrokerMessage.listing_id == listing_id).delete(synchronize_session=False)
+        s.query(ListingMedia).filter(ListingMedia.listing_id == listing_id).delete(synchronize_session=False)
+        s.query(ListingAudit).filter(ListingAudit.listing_id == listing_id).delete(synchronize_session=False)
+        s.query(ListingEvent).filter(ListingEvent.listing_id == listing_id).delete(synchronize_session=False)
+        s.query(SavedAircraft).filter(
+            SavedAircraft.kind == 'listing',
+            SavedAircraft.target_id == str(listing_id),
+        ).delete(synchronize_session=False)
+        s.query(ListingSubscription).filter(ListingSubscription.listing_id == listing_id).update(
+            {ListingSubscription.listing_id: None}, synchronize_session=False,
+        )
+        s.query(BillingInvoice).filter(BillingInvoice.listing_id == listing_id).update(
+            {BillingInvoice.listing_id: None}, synchronize_session=False,
+        )
+        s.query(CheckoutAttempt).filter(CheckoutAttempt.listing_id == listing_id).update(
+            {CheckoutAttempt.listing_id: None}, synchronize_session=False,
+        )
+        s.query(BillingAudit).filter(BillingAudit.listing_id == listing_id).update(
+            {BillingAudit.listing_id: None}, synchronize_session=False,
+        )
+        s.delete(row)
+        return True
+
+
 def search_user_listings(search_query=None, category=None, min_price=None, max_price=None, min_year=None, max_year=None, location=None):
     """Return list of active listing dicts matching filters."""
     with get_session() as s:
@@ -3915,6 +3958,28 @@ def list_contact_messages(limit=100):
             .all()
         )
         return [row.to_dict() for row in rows]
+
+
+def delete_contact_message(message_id):
+    """Remove one contact-card message from the admin inbox."""
+    with get_session() as s:
+        n = s.query(ContactMessage).filter(ContactMessage.id == int(message_id)).delete()
+        return n > 0
+
+
+def delete_advisory_inquiry(inquiry_id):
+    """Remove one inquiry from the admin inbox."""
+    with get_session() as s:
+        n = s.query(AdvisoryInquiry).filter(AdvisoryInquiry.id == int(inquiry_id)).delete()
+        return n > 0
+
+
+def delete_all_admin_alerts():
+    """Remove every contact message and inquiry from the admin inbox."""
+    with get_session() as s:
+        s.query(ContactMessage).delete(synchronize_session=False)
+        s.query(AdvisoryInquiry).delete(synchronize_session=False)
+        return True
 
 
 def list_admin_user_ids():

@@ -17,11 +17,12 @@
         <div class="col-6 col-md-3">
             <div class="p-3 h-100" style="background:#141414;border:1px solid #333;border-radius:12px;">
                 {% if image.present %}
-                <img src="{{ image.url }}" alt="{{ image.label }} of {{ aircraft.aircraft_name }}" loading="lazy" style="width:100%;height:140px;object-fit:cover;border-radius:8px;">
+                <img src="{{ image.url }}" alt="{% if image.illustration %}Illustration of the {{ image.label|lower }} of {{ aircraft.aircraft_name }}, not a photograph{% else %}{{ image.label }} of {{ aircraft.aircraft_name }}{% endif %}" loading="lazy" style="width:100%;height:140px;object-fit:cover;border-radius:8px;">
                 {% else %}
                 <div style="height:140px;border:1px dashed #555;border-radius:8px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0.5rem;color:#aaa;">{{ image.label }} not on file</div>
                 {% endif %}
                 <p class="mb-0 mt-2">{{ image.label }}</p>
+                {% if image.illustration %}<p class="mb-0" style="color:#aaa;">Illustration, not a photograph.</p>{% endif %}
             </div>
         </div>
         {% endfor %}
