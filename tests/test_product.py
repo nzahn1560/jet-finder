@@ -763,6 +763,43 @@ class ProductTests(unittest.TestCase):
         legacy = self.client.get('/api/my-listings')
         self.assertNotIn(listing_id, [item['id'] for item in legacy.get_json()])
 
+    def test_owner_can_delete_a_trash_listing(self):
+        self._login('seller@example.com', 'seller-pass-1')
+        created = self.client.post('/api/listings', json=self._payload('Trash Delete Jet', 'public'))
+        listing_id = created.get_json()['id']
+        live = self.client.delete(f'/api/listings/{listing_id}/trash')
+        self.assertEqual(live.status_code, 409)
+        removed = self.client.delete(f'/api/listings/{listing_id}')
+        self.assertEqual(removed.status_code, 200, removed.get_json())
+        page = self.client.get('/profile')
+        self.assertIn(b'data-purge-trash', page.data)
+        self.assertIn(b'id="empty-trash"', page.data)
+        self._login('buyer@example.com', 'buyer-pass-1')
+        self.assertEqual(self.client.delete(f'/api/listings/{listing_id}/trash').status_code, 403)
+        self._login('seller@example.com', 'seller-pass-1')
+        purged = self.client.delete(f'/api/listings/{listing_id}/trash')
+        self.assertEqual(purged.status_code, 200, purged.get_json())
+        self.assertIsNone(db_module.get_listing_with_owner(listing_id))
+        mine = self.client.get('/api/listings/me')
+        self.assertNotIn(listing_id, [item['id'] for item in mine.get_json()['trash']])
+        second = self.client.post('/api/listings', json=self._payload('Trash Empty Jet', 'public'))
+        second_id = second.get_json()['id']
+        self.assertEqual(self.client.delete(f'/api/listings/{second_id}').status_code, 200)
+        emptied = self.client.delete('/api/listings/trash')
+        self.assertEqual(emptied.status_code, 200, emptied.get_json())
+        self.assertIsNone(db_module.get_listing_with_owner(second_id))
+        self._login('admin@example.com', 'admin-pass-1')
+        admin_page = self.client.get('/admin')
+        self.assertIn(b'id="trash-listings"', admin_page.data)
+        third = None
+        self._login('seller@example.com', 'seller-pass-1')
+        created_third = self.client.post('/api/listings', json=self._payload('Admin Trash Jet', 'public'))
+        third = created_third.get_json()['id']
+        self.assertEqual(self.client.delete(f'/api/listings/{third}').status_code, 200)
+        self._login('admin@example.com', 'admin-pass-1')
+        self.assertEqual(self.client.delete(f'/api/listings/{third}/trash').status_code, 200)
+        self.assertIsNone(db_module.get_listing_with_owner(third))
+
     def test_listing_photos_can_be_added_and_reordered_up_to_fifteen(self):
         import io
         self._login('seller@example.com', 'seller-pass-1')
@@ -1372,6 +1409,51 @@ class ProductTests(unittest.TestCase):
         notes = self.client.get('/api/notifications')
         titles = [note['title'] for note in notes.get_json()['notifications']]
         self.assertIn('Contact from Ada Buyer', titles)
+
+    def test_admin_can_delete_alerts(self):
+        page = self.client.get('/contact')
+        token = page.data.split(b'name="csrf-token" content="', 1)[1].split(b'"', 1)[0].decode()
+        sent = self.client.post('/api/contact', json={
+            'name': 'Delete Alert',
+            'email': 'delete-alert@example.com',
+            'phone': '555-0111',
+            'message': 'Please remove this later.',
+        }, headers={'X-CSRF-Token': token})
+        self.assertEqual(sent.status_code, 200, sent.get_json())
+        inquiry = self.client.post('/api/inquiries', json={
+            'inquiry_type': 'advising',
+            'name': 'Delete Inquiry',
+            'email': 'delete-inquiry@example.com',
+            'phone': '5551234570',
+            'notes': 'Remove this inquiry',
+            'consent': True,
+        }, headers={'X-CSRF-Token': token})
+        self.assertEqual(inquiry.status_code, 201, inquiry.get_json())
+        self._login('buyer@example.com', 'buyer-pass-1')
+        self.assertEqual(self.client.delete('/api/admin/alerts').status_code, 403)
+        self._login('admin@example.com', 'admin-pass-1')
+        admin_page = self.client.get('/admin')
+        self.assertIn(b'id="clear-admin-alerts"', admin_page.data)
+        inbox = self.client.get('/api/admin/contacts').get_json()['messages']
+        contact = next(row for row in inbox if row['email'] == 'delete-alert@example.com')
+        advising = next(row for row in inbox if row['email'] == 'delete-inquiry@example.com')
+        self.assertEqual(self.client.delete(f"/api/admin/alerts/contact/{contact['id']}").status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/admin/alerts/inquiry/{advising['id']}").status_code, 200)
+        remaining = self.client.get('/api/admin/contacts').get_json()['messages']
+        self.assertFalse(any(row['email'] == 'delete-alert@example.com' for row in remaining))
+        self.assertFalse(any(row['email'] == 'delete-inquiry@example.com' for row in remaining))
+        page = self.client.get('/contact')
+        token = page.data.split(b'name="csrf-token" content="', 1)[1].split(b'"', 1)[0].decode()
+        leftover = self.client.post('/api/contact', json={
+            'name': 'Clear Alert',
+            'email': 'clear-alert@example.com',
+            'message': 'Clear the inbox.',
+        }, headers={'X-CSRF-Token': token})
+        self.assertEqual(leftover.status_code, 200, leftover.get_json())
+        self._login('admin@example.com', 'admin-pass-1')
+        cleared = self.client.delete('/api/admin/alerts')
+        self.assertEqual(cleared.status_code, 200, cleared.get_json())
+        self.assertEqual(self.client.get('/api/admin/contacts').get_json()['messages'], [])
 
     def test_inquiries_reach_admin_alerts(self):
         page = self.client.get('/charter/inquire')

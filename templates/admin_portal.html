@@ -121,6 +121,9 @@
             <div id="users-list"></div>
         </div>
         <div id="tab-alerts" style="display:none;">
+            <div class="ap__filter">
+                <button class="ap__btn ap__btn--secondary" id="clear-admin-alerts" type="button" hidden>Clear alerts</button>
+            </div>
             <div id="alerts-list"></div>
         </div>
         <div id="tab-billing" style="display:none;">
@@ -238,10 +241,21 @@ async function loadAdminListings() {
         const data = await r.json();
         const items = data.listings || [];
         if (!items.length) { target.innerHTML = '<div class="ap__empty">' + (showTrash ? 'Trash is empty.' : 'No listings.') + '</div>'; return; }
-        target.innerHTML = items.map(function (l) {
+        target.innerHTML = (showTrash && items.length
+            ? '<div class="ap__filter"><button class="ap__btn ap__btn--reject" id="empty-admin-trash" type="button">Empty trash</button></div>'
+            : '') + items.map(function (l) {
             const updateWaiting = l.pending_review && l.status === 'active';
             const color = STATUS_COLORS[l.status] || '#8e8e93';
             const owner = l.owner ? (l.owner.email || (l.owner.first_name + ' ' + l.owner.last_name)) : 'unknown';
+            const actions = showTrash
+                ? ((l.owner && l.owner.id ? '      <a class="ap__btn ap__btn--secondary" href="/people/' + l.owner.id + '">Profile</a>' : '')
+                    + '      <button class="ap__btn ap__btn--reject"  data-act="purge"  data-id="' + l.id + '">Delete forever</button>')
+                : ((l.owner && l.owner.id ? '      <a class="ap__btn ap__btn--secondary" href="/people/' + l.owner.id + '">Profile</a>' : '')
+                    + '      <button class="ap__btn ap__btn--approve" data-act="approve" data-id="' + l.id + '"' + (updateWaiting ? ' data-pending="1"' : '') + '>Approve</button>'
+                    + '      <button class="ap__btn ap__btn--reject"  data-act="reject"  data-id="' + l.id + '"' + (updateWaiting ? ' data-pending="1"' : '') + '>' + (updateWaiting ? 'Reject update' : 'Reject') + '</button>'
+                    + '      <button class="ap__btn ap__btn--reject"  data-act="suspend" data-id="' + l.id + '">Suspend</button>'
+                    + '      <button class="ap__btn ap__btn--reject"  data-act="notes" data-id="' + l.id + '">Private note</button>'
+                    + '      <button class="ap__btn ap__btn--reject"  data-act="delete"  data-id="' + l.id + '">Delete</button>');
             return ''
                 + '<div class="ap__card" data-id="' + l.id + '"' + (String(l.id) === String(highlightId) ? ' style="border-color:#3d6cb5;"' : '') + '>'
                 + '  <div class="ap__row">'
@@ -260,12 +274,7 @@ async function loadAdminListings() {
                 + '    </div>'
                 + '    <div class="ap__col"><span class="ap__badge" style="background:' + color + '22; color:' + color + ';">' + esc(updateWaiting ? 'update' : l.status) + '</span></div>'
                 + '    <div class="ap__col" style="display:flex;gap:0.5rem;flex-wrap:wrap;">'
-                + (l.owner && l.owner.id ? '      <a class="ap__btn ap__btn--secondary" href="/people/' + l.owner.id + '">Profile</a>' : '')
-                + '      <button class="ap__btn ap__btn--approve" data-act="approve" data-id="' + l.id + '"' + (updateWaiting ? ' data-pending="1"' : '') + '>Approve</button>'
-                + '      <button class="ap__btn ap__btn--reject"  data-act="reject"  data-id="' + l.id + '"' + (updateWaiting ? ' data-pending="1"' : '') + '>' + (updateWaiting ? 'Reject update' : 'Reject') + '</button>'
-                + '      <button class="ap__btn ap__btn--reject"  data-act="suspend" data-id="' + l.id + '">Suspend</button>'
-                + '      <button class="ap__btn ap__btn--reject"  data-act="notes" data-id="' + l.id + '">Private note</button>'
-                + '      <button class="ap__btn ap__btn--reject"  data-act="delete"  data-id="' + l.id + '">Delete</button>'
+                + actions
                 + '    </div>'
                 + '  </div>'
                 + photoStrip(l.photos, false)
@@ -289,6 +298,13 @@ async function loadAdminListings() {
                 if (act === 'delete') {
                     if (!confirm('Delete this listing? It leaves the marketplace and goes to Trash.')) return;
                     resp = await fetch('/api/admin/listings/' + id, { method: 'DELETE', credentials: 'include' });
+                } else if (act === 'purge') {
+                    if (!confirm('Delete this listing forever? It leaves Trash and cannot be restored.')) return;
+                    const token = document.querySelector('meta[name="csrf-token"]');
+                    resp = await fetch('/api/listings/' + id + '/trash', {
+                        method: 'DELETE', credentials: 'include',
+                        headers: { 'X-CSRF-Token': token ? token.getAttribute('content') : '' },
+                    });
                 } else {
                     let body = undefined;
                     if (act === 'reject') {
@@ -326,6 +342,21 @@ async function loadAdminListings() {
                 }
             });
         });
+        const emptyTrash = document.getElementById('empty-admin-trash');
+        if (emptyTrash) {
+            emptyTrash.addEventListener('click', async function (event) {
+                event.stopPropagation();
+                if (!confirm('Empty trash? Every listing in Trash is deleted forever.')) return;
+                const token = document.querySelector('meta[name="csrf-token"]');
+                const resp = await fetch('/api/admin/listings/trash', {
+                    method: 'DELETE', credentials: 'include',
+                    headers: { 'X-CSRF-Token': token ? token.getAttribute('content') : '' },
+                });
+                const body = await resp.json().catch(function () { return {}; });
+                if (!resp.ok) { alert(body.message || body.error || 'Could not empty trash.'); return; }
+                loadAdminListings();
+            });
+        }
     } catch (e) {
         target.innerHTML = '<div class="ap__empty">Failed to load listings.</div>';
         console.error(e);
@@ -625,15 +656,22 @@ document.querySelectorAll('.ap__tab').forEach(function (t) {
     });
 });
 
+function adminAlertHeaders() {
+    const token = document.querySelector('meta[name="csrf-token"]');
+    return { 'X-CSRF-Token': token ? token.getAttribute('content') : '' };
+}
+
 async function loadAdminAlerts() {
     const target = document.getElementById('alerts-list');
     const tab = document.getElementById('alerts-tab');
+    const clearAlerts = document.getElementById('clear-admin-alerts');
     try {
         const r = await fetch('/api/admin/contacts', { credentials: 'include' });
         if (!r.ok) throw new Error('load failed');
         const data = await r.json();
         const rows = data.messages || [];
         if (tab) tab.textContent = 'Alerts' + (rows.length ? ' (' + rows.length + ')' : '');
+        if (clearAlerts) clearAlerts.hidden = !rows.length;
         if (!rows.length) {
             target.innerHTML = '<div class="ap__empty">No alerts yet.</div>';
             return;
@@ -642,6 +680,7 @@ async function loadAdminAlerts() {
             const when = esc((row.created_at || '').replace('T', ' ').slice(0, 16));
             const phone = row.phone ? '<div>' + esc(row.phone) + '</div>' : '';
             const label = row.label ? '<div style="color:#F05545;letter-spacing:0.06em;text-transform:uppercase;font-size:0.75rem;">' + esc(row.label) + '</div>' : '';
+            const kind = row.kind === 'contact' ? 'contact' : 'inquiry';
             return '<article class="ap__card ap__card--note"><div class="ap__note">'
                 + label
                 + '<h3>' + esc(row.name) + '</h3>'
@@ -649,11 +688,44 @@ async function loadAdminAlerts() {
                 + phone
                 + '<div style="color:#8e8e93;">' + when + '</div>'
                 + '<p style="white-space:pre-line;">' + esc(row.message) + '</p>'
+                + '<button type="button" class="ap__btn ap__btn--reject" data-delete-alert="' + esc(kind) + '" data-id="' + esc(row.id) + '" style="margin-top:0.6rem;">Delete</button>'
                 + '</div></article>';
         }).join('');
+        target.querySelectorAll('[data-delete-alert]').forEach(function (button) {
+            button.addEventListener('click', async function () {
+                if (!confirm('Delete this alert?')) return;
+                button.disabled = true;
+                const resp = await fetch('/api/admin/alerts/' + button.getAttribute('data-delete-alert') + '/' + button.getAttribute('data-id'), {
+                    method: 'DELETE', credentials: 'include', headers: adminAlertHeaders(),
+                });
+                if (resp.ok) loadAdminAlerts();
+                else {
+                    button.disabled = false;
+                    const body = await resp.json().catch(function () { return {}; });
+                    alert(body.message || body.error || 'Could not delete this alert.');
+                }
+            });
+        });
     } catch (e) {
         target.innerHTML = '<div class="ap__empty">Could not load alerts.</div>';
     }
+}
+
+const clearAdminAlerts = document.getElementById('clear-admin-alerts');
+if (clearAdminAlerts) {
+    clearAdminAlerts.addEventListener('click', async function () {
+        if (!confirm('Clear every alert from this inbox?')) return;
+        clearAdminAlerts.disabled = true;
+        const resp = await fetch('/api/admin/alerts', {
+            method: 'DELETE', credentials: 'include', headers: adminAlertHeaders(),
+        });
+        clearAdminAlerts.disabled = false;
+        if (resp.ok) loadAdminAlerts();
+        else {
+            const body = await resp.json().catch(function () { return {}; });
+            alert(body.message || body.error || 'Could not clear alerts.');
+        }
+    });
 }
 
 if (location.hash === '#alerts') {
