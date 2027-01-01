@@ -150,6 +150,33 @@ def _code(airport: dict) -> str:
     return str(airport.get('iata') or airport.get('icao') or '').upper()
 
 
+def map_airports(airports: list[dict], details: dict | None = None) -> list[dict]:
+    """Airports the charter map can plot, with the labels used on hover."""
+    lookup = details or {}
+    rows = []
+    for airport in airports or []:
+        try:
+            lat = float(airport.get('lat'))
+            lon = float(airport.get('lon'))
+        except (TypeError, ValueError):
+            continue
+        icao = str(airport.get('icao') or '').strip().upper()
+        iata = str(airport.get('iata') or '').strip().upper()
+        extra = lookup.get(icao) or lookup.get(iata) or {}
+        rows.append({
+            'iata': iata,
+            'icao': icao,
+            'name': airport.get('name') or extra.get('name') or '',
+            'city': airport.get('city') or extra.get('city') or '',
+            'state': extra.get('state') or airport.get('state') or '',
+            'country': airport.get('country') or extra.get('country') or '',
+            'lat': lat,
+            'lon': lon,
+            'size': str(airport.get('size') or extra.get('size') or 'M').strip().upper() or 'M',
+        })
+    return rows
+
+
 def _runway(airport: dict, runways: dict) -> int | None:
     for key in (airport.get('icao'), airport.get('iata'), _code(airport)):
         token = str(key or '').strip().upper()

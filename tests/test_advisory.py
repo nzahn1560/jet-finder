@@ -1,5 +1,6 @@
 """Charter planning uses supplied aircraft and airport data. It does not invent rates."""
 import unittest
+from pathlib import Path
 
 import advisory
 
@@ -160,6 +161,34 @@ class CharterPlanTests(unittest.TestCase):
         self.assertGreater(scores['Tight'], scores['Loose'])
         self.assertGreater(scores['Tight'], scores['Costly'])
         self.assertGreater(scores['Fast'], scores['Tight'])
+
+    def test_map_airports_keep_hover_labels_and_size(self):
+        rows = advisory.map_airports(
+            [
+                {'iata': 'JFK', 'icao': 'KJFK', 'name': 'John F Kennedy International Airport', 'city': 'New York', 'country': 'US', 'lat': 40.64, 'lon': -73.78, 'size': 'L'},
+                {'iata': 'TEB', 'icao': 'KTEB', 'name': 'Teterboro Airport', 'city': 'Teterboro', 'country': 'US', 'lat': 40.85, 'lon': -74.06, 'size': 'M'},
+                {'iata': 'BAD', 'icao': 'KBAD', 'name': 'Missing point', 'city': 'Nowhere', 'country': 'US', 'size': 'M'},
+            ],
+            {
+                'KJFK': {'state': 'New York'},
+                'KTEB': {'state': 'New Jersey'},
+            },
+        )
+        self.assertEqual(len(rows), 2)
+        kennedy = next(row for row in rows if row['iata'] == 'JFK')
+        teterboro = next(row for row in rows if row['iata'] == 'TEB')
+        self.assertEqual(kennedy['size'], 'L')
+        self.assertEqual(kennedy['state'], 'New York')
+        self.assertEqual(kennedy['name'], 'John F Kennedy International Airport')
+        self.assertEqual(teterboro['size'], 'M')
+        self.assertEqual(teterboro['state'], 'New Jersey')
+        self.assertEqual(teterboro['city'], 'Teterboro')
+        page = (Path(__file__).resolve().parents[1] / 'templates' / 'charter_finder.html').read_text()
+        self.assertIn('/api/charter/map-airports', page)
+        self.assertIn('airportShown', page)
+        self.assertIn('airportHover', page)
+        self.assertIn('#F05545', page)
+        self.assertIn("'L ' + length + ' × H ' + height + ' × W ' + width + ' ft'", page)
 
 
 if __name__ == '__main__':

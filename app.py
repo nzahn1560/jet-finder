@@ -11927,6 +11927,29 @@ def about_page():
     return render_template('about.html')
 
 
+_MAP_AIRPORT_DETAILS: dict | None = None
+
+
+def _map_airport_details() -> dict:
+    """State and city labels for charter map hovers. Loaded once from the full airport file."""
+    global _MAP_AIRPORT_DETAILS
+    if _MAP_AIRPORT_DETAILS is None:
+        path = Path(__file__).resolve().parent / 'static' / 'data' / 'full_airports.json'
+        try:
+            with open(path, encoding='utf-8') as handle:
+                raw = json.load(handle)
+            _MAP_AIRPORT_DETAILS = raw if isinstance(raw, dict) else {}
+        except (OSError, ValueError):
+            _MAP_AIRPORT_DETAILS = {}
+    return _MAP_AIRPORT_DETAILS
+
+
+@app.route('/api/charter/map-airports')
+def api_charter_map_airports():
+    """Airport dots for the charter map. Size decides which ones appear as the map zooms."""
+    return jsonify(advisory.map_airports(_load_airports_data(), _map_airport_details()))
+
+
 @app.route('/api/charter/plan', methods=['POST'])
 def api_charter_plan():
     data = request.get_json(silent=True) or {}
